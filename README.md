@@ -70,6 +70,11 @@ CONFIG_ZMK_PANIM_EFFECT_STARFIELD=y
 CONFIG_NICE_OLED_EXTERNAL_WIDGET=y
 CONFIG_NICE_OLED_WIDGET_ANIMATION_PERIPHERAL=n
 CONFIG_NICE_OLED_WIDGET_STATIC_IMAGE_PERIPHERAL=n
+
+# on a 128x32 OLED, nice-oled's BT/battery widgets occupy the left ~32px
+# of the landscape screen — start after them and use the remaining width:
+CONFIG_ZMK_PANIM_X=33
+CONFIG_ZMK_PANIM_HEIGHT=94
 ```
 
 ### Standalone (no zmk-nice-oled)
