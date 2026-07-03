@@ -1,3 +1,9 @@
+> [!WARNING]
+> This repo is a work in progress.
+> The animations and positioning still need to be tested on physical devices and need to be finetuned.
+
+---
+
 # zmk-peripheral-animations
 
 Procedural animations for ZMK split-keyboard peripheral displays, **computed
