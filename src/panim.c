@@ -23,6 +23,10 @@ void panim_px(struct panim_fb *f, int x, int y) {
     if (x < 0 || x >= PANIM_W || y < 0 || y >= PANIM_H) {
         return;
     }
+#if IS_ENABLED(CONFIG_ZMK_PANIM_ROTATE_180)
+    x = PANIM_W - 1 - x;
+    y = PANIM_H - 1 - y;
+#endif
     /* portrait (x, y) -> landscape, rotated 90 degrees clockwise */
     f->buf[x * PANIM_H + (PANIM_H - 1 - y)] = PANIM_FG;
 }
