@@ -71,10 +71,11 @@ CONFIG_NICE_OLED_EXTERNAL_WIDGET=y
 CONFIG_NICE_OLED_WIDGET_ANIMATION_PERIPHERAL=n
 CONFIG_NICE_OLED_WIDGET_STATIC_IMAGE_PERIPHERAL=n
 
-# on a 128x32 OLED, nice-oled's BT/battery widgets occupy the left ~32px
-# of the landscape screen — start after them and use the remaining width:
-CONFIG_ZMK_PANIM_X=33
-CONFIG_ZMK_PANIM_HEIGHT=94
+# on a 128x32 OLED, nice-oled's peripheral BT/battery widgets land at
+# screen x 93..127 (its portrait canvas is rotated with
+# screen_x = 159 - portrait_y), so give the animation the x 0..92 area:
+CONFIG_ZMK_PANIM_X=0
+CONFIG_ZMK_PANIM_HEIGHT=92
 ```
 
 ### Standalone (no zmk-nice-oled)
