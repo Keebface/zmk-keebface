@@ -1,0 +1,91 @@
+config ZMK_PANIM
+    bool "Peripheral animations (runtime-rendered)"
+    default n
+    select LV_USE_CANVAS
+    help
+      Procedural animations for the peripheral display, computed live on
+      the MCU instead of stored as frames. Integrates with zmk-nice-oled
+      (set CONFIG_NICE_OLED_EXTERNAL_WIDGET=y there) or standalone via
+      ZMK_PANIM_STANDALONE.
+
+if ZMK_PANIM
+
+choice ZMK_PANIM_EFFECT
+    prompt "Animation effect"
+    default ZMK_PANIM_EFFECT_PLASMA
+
+config ZMK_PANIM_EFFECT_PLASMA
+    bool "Plasma (sine interference bands)"
+
+config ZMK_PANIM_EFFECT_RULE30
+    bool "Rule 30 cellular automaton waterfall"
+
+config ZMK_PANIM_EFFECT_SIERPINSKI
+    bool "Sierpinski triangle infinite zoom"
+
+config ZMK_PANIM_EFFECT_LISSAJOUS
+    bool "Lissajous curve weave"
+
+config ZMK_PANIM_EFFECT_METABALLS
+    bool "Metaballs (fusing blobs)"
+
+config ZMK_PANIM_EFFECT_STARFIELD
+    bool "Starfield with parallax"
+
+config ZMK_PANIM_EFFECT_MATRIX
+    bool "Matrix glyph rain"
+
+config ZMK_PANIM_EFFECT_CUBE
+    bool "Rotating wireframe cube"
+
+config ZMK_PANIM_EFFECT_ROTOZOOM
+    bool "Rotozoomer checkerboard"
+
+config ZMK_PANIM_EFFECT_RAIN
+    bool "Rain on a window"
+
+endchoice
+
+config ZMK_PANIM_WIDTH
+    int "Animation width in portrait pixels"
+    default 30
+    help
+      Width of the animation area as seen with the keyboard's display in
+      portrait orientation. On a 128x32 OLED the practical maximum is 32.
+
+config ZMK_PANIM_HEIGHT
+    int "Animation height in portrait pixels"
+    default 80
+    help
+      Height along the long axis of the display (max 128 on a 128x32 OLED,
+      but leave room for status widgets in companion mode).
+
+config ZMK_PANIM_X
+    int "Canvas X position (landscape screen coordinates)"
+    default 24
+
+config ZMK_PANIM_Y
+    int "Canvas Y position (landscape screen coordinates)"
+    default 1
+
+config ZMK_PANIM_FRAME_MS
+    int "Milliseconds per frame"
+    default 125
+    help
+      Larger values reduce CPU and display-bus load. 100-167 (6-10 fps)
+      is a good range.
+
+config ZMK_PANIM_INVERT
+    bool "Invert foreground/background"
+    default n
+
+config ZMK_PANIM_STANDALONE
+    bool "Provide the ZMK custom status screen (no zmk-nice-oled)"
+    default n
+    help
+      Compiles this module's own minimal status screen showing only the
+      animation. Requires CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y and
+      must not be combined with another module that provides the custom
+      status screen (e.g. zmk-nice-oled).
+
+endif # ZMK_PANIM
