@@ -622,7 +622,7 @@ $('sim').onclick=()=>{
   layer.oninput=()=>$('layer-name').textContent=layerName(Number(layer.value))
   layer.oninput()
 }
-$('help').onclick=()=>dialog('ZMK Display Designer',`
+$('help').onclick=()=>dialog('Keebface Studio',`
   <p>Pick your keyboard with the button at the top left. Select Left or Right, then click a library tile or drag it to the display. Each side has one animation slot for an animation or an image. Choosing another effect keeps its bounds.</p>
   <p>Images: pick one from the gallery, upload a picture (converted to 1 bit in your browser) or draw your own. Edit image in the inspector opens the pixel editor.</p>
   <p>Drag any item. Drag the corners of an animation to resize it. Items snap to the display and to each other; hold Alt while dragging, or switch off the magnet, to place freely. Select covered items in Layers. Widgets draw over the animation in the order shown. Battery, Layer and BT profile have styles in the inspector.</p>
@@ -800,7 +800,7 @@ $('file').onchange=async e=>{
       change(()=>{doc=vetted;active=0;key=null;zoom=0})
       toast('Design opened')
     })
-  } catch {toast('Invalid design. Open a ZMK Display Designer JSON file up to 256 KiB.')}
+  } catch {toast('Invalid design. Open a Keebface Studio JSON file up to 256 KiB.')}
 }
 /**
  * A shared design can name repositories whose code is compiled into the firmware and runs in

@@ -1,4 +1,4 @@
-/* Live mode: the design comes from ZMK Display Designer over USB, or from flash.
+/* Live mode: the design comes from Keebface Studio over USB, or from flash.
  * SPDX-License-Identifier: MIT */
 #pragma once
 #include <stdbool.h>

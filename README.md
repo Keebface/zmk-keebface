@@ -19,9 +19,9 @@ inside the status screen of
 standalone mode it provides the status screen itself, optionally with its own
 status widgets placed around the animation (layout mode). See [Usage](#usage).
 
-## ZMK Display Designer
+## Keebface Studio
 
-ZMK Display Designer is a browser editor in [`web/`](web) for standalone
+Keebface Studio is a browser editor in [`web/`](web) for standalone
 layout mode. You place status widgets and one animation on the left and right
 display of a split keyboard, see a live preview, and export a zmk-config folder
 that builds the firmware in your own GitHub repository. The preview runs the
@@ -218,7 +218,7 @@ CONFIG_ZMK_PANIM_HEIGHT=8
 CONFIG_ZMK_PANIM_IMAGE_DATA="ff818181818181ff"
 ```
 
-ZMK Display Designer writes these settings for an image placed in the
+Keebface Studio writes these settings for an image placed in the
 animation slot of a half.
 
 ## Installation
@@ -302,7 +302,7 @@ custom status screen.
 
 `CONFIG_ZMK_PANIM_LAYOUT=y` (requires standalone mode) composes status widgets
 and the animation on the full display. Coordinates are in portrait
-orientation, starting at the top left. ZMK Display Designer generates these
+orientation, starting at the top left. Keebface Studio generates these
 settings; you can also write them by hand:
 
 ```ini

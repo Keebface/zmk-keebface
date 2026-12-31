@@ -143,7 +143,7 @@ config ZMK_PANIM_CAT_Y
     default 0
 
 config ZMK_PANIM_LIVE
-    bool "Live mode: change the display from ZMK Display Designer over USB"
+    bool "Live mode: change the display from Keebface Studio over USB"
     depends on ZMK_USB && (!ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL)
     select SERIAL
     select UART_INTERRUPT_DRIVEN

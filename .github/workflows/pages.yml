@@ -1,4 +1,4 @@
-# Tests and builds ZMK Display Designer (web/) and publishes it to GitHub Pages.
+# Tests and builds Keebface Studio (web/) and publishes it to GitHub Pages.
 name: Designer on GitHub Pages
 
 on:

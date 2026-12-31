@@ -74,7 +74,7 @@ export function editorModel(widgets, effects, hardware) {
   }
 
   function validate(doc) {
-    const check = valid => { if (!valid) throw Error('Invalid or incompatible ZMK Display Designer design') }
+    const check = valid => { if (!valid) throw Error('Invalid or incompatible Keebface Studio design') }
     check(doc?.version === 2 && typeof doc.name === 'string' && doc.name.length <= 60 &&
       plainName(doc.name) === doc.name &&
       integer(doc.central,0,1) && Array.isArray(doc.sides) && doc.sides.length === 2)
