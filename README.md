@@ -7,14 +7,126 @@
 # zmk-peripheral-animations
 
 Procedural animations for ZMK split-keyboard peripheral displays, **computed
-live on the MCU** — no stored frames. Each effect is ~1–2 KB of code instead
-of 5–30 KB of bitmaps, most never repeat (no loop seam), and CPU cost is
-about 1% at the default 8 fps on an nRF52840.
+live on the MCU**. Choose one of 35 effects at build time. Only the selected
+effect is linked into the firmware. The GIFs in this repository are previews.
 
 Effects render in portrait coordinates (the way you look at a vertically
 mounted display) and are mapped to the landscape screen automatically.
 
+The module runs in one of two modes. In companion mode it draws the animation
+inside the status screen of
+[zmk-nice-oled](https://github.com/mctechnology17/zmk-nice-oled). In
+standalone mode it provides the status screen itself, optionally with its own
+status widgets placed around the animation (layout mode). See [Usage](#usage).
+
+## ZMK Display Designer
+
+ZMK Display Designer is a browser editor in [`web/`](web) for standalone
+layout mode. You place status widgets and one animation on the left and right
+display of a split keyboard, see a live preview, and export a zmk-config folder
+that builds the firmware in your own GitHub repository. The preview runs the
+same C renderers as the firmware, compiled to WebAssembly.
+
+The editor will be hosted on GitHub Pages at
+<https://delneet.github.io/zmk-peripheral-animations/> once Pages is enabled
+for this repository. It is not published yet. Until then, run it locally as
+described below.
+
+### Using the designer
+
+1. Pick the display for each half with the button under it: nice!view
+   (68 × 160), 128 × 32 OLED (32 × 128 in portrait) or a custom resolution.
+   The same dialog sets which half is central.
+2. Select the left or right display, then click or drag a library tile onto
+   it. Each half holds any number of widgets and at most one animation. Drag
+   items to move them and drag the corners of an animation to resize it. The
+   help button lists the keyboard shortcuts.
+3. Open Simulation to set sample values (typing speed, layer, battery,
+   Bluetooth profile and connection, modifiers). They drive the browser
+   preview only.
+4. Save design downloads the design as JSON. Open loads it again.
+5. Export firmware shows the generated files. Choose keyboard, controller and
+   keymap, then either copy the `.conf` lines into an existing zmk-config or
+   download `zmk-config.zip`.
+6. Upload the contents of the zip, including the hidden `.github` folder, to a
+   new GitHub repository. GitHub Actions builds one `.uf2` file per half. The
+   README inside the zip lists the remaining steps.
+
+The zip contains `build.yaml`, `config/west.yml`, a shared `.conf` file, one
+`.conf` file per half, a `.keymap` file for Miryoku, the build workflow and
+`design.json`.
+
+The designer does not build firmware itself. A one-click build from the web
+page is a possible later addition.
+
+### Supported hardware
+
+The export dialog offers these keyboards and controllers
+([web/hardware.json](web/hardware.json)). Only Corne with nice!nano v2 has
+been build-tested. The other entries generate a configuration that has not
+been built yet, and the dialog marks them as untested.
+
+| Type | Entries |
+|------|---------|
+| Keyboards | Corne (build-tested), Lily58, Sofle, Microdox, Jorne, Jian, Elephant42 |
+| Controllers | nice!nano v2 (build-tested), nice!nano v1, nRFMicro 1.3 / 1.4, Puchi-BLE v1 |
+| Displays | nice!view, 128 × 32 OLED |
+
+The generated `west.yml` pins ZMK `main` at a build-tested commit (Zephyr 4.1,
+LVGL 9). The module does not build on ZMK v0.3 or older. For a custom display resolution, add
+the display shield to `build.yaml` yourself.
+
+### Keymaps
+
+- **Stock keymap**: the keymap that ships with the keyboard in ZMK.
+- **Miryoku**: includes [Miryoku](https://github.com/manna-harbour/miryoku)
+  from upstream `manna-harbour/miryoku_zmk` at a pinned revision. Selects set
+  the base, extra and tap layer alphas, navigation, clipboard keys and layer
+  thumbs. Each select defaults to the Miryoku default.
+- **Own keymap**: copy your `.keymap` file into the `config` folder before
+  building.
+
+### Widgets on the peripheral
+
+The peripheral half only knows its own battery and Bluetooth state. Widgets
+that need data from the central half (layer, Bluetooth profile, typing speed,
+WPM graph, modifiers, pixel pup, drum cat) show dashes on the peripheral. The
+editor marks them, and the exported `.conf` file contains a comment for each.
+
+### Running locally
+
+The WebAssembly renderers are build output (`web/wasm/` is not committed).
+Build them with [Zig](https://ziglang.org) 0.14.1, then serve `web/` over
+HTTP. Opening `index.html` as a file does not work because browsers do not
+load modules and WebAssembly from `file://` URLs.
+
+```sh
+python3 scripts/build-web.py          # set ZIG=/path/to/zig if zig is not on PATH
+python3 -m http.server --directory web
+# open http://localhost:8000/
+```
+
+The editor logic has dependency-free tests for Node.js:
+
+```sh
+node --test web/test/
+```
+
+The workflow in [`.github/workflows/pages.yml`](.github/workflows/pages.yml)
+runs the tests, builds the WebAssembly and deploys `web/` to GitHub Pages on
+every push to `main` that changes the editor, the renderers or the scripts.
+
+### Credits
+
+Widget concepts and performance guidance come from Marcos Chow Castro's
+[zmk-nice-oled](https://github.com/mctechnology17/zmk-nice-oled). The sprites
+and renderers in this repository are original.
+
 ## Effects
+
+Set `CONFIG_ZMK_PANIM=y` and enable one effect, for example
+`CONFIG_ZMK_PANIM_EFFECT_TREFOIL=y`. To change effects, replace that setting
+and rebuild the peripheral. There is no runtime selector.
 
 | Effect | Config | Character |
 |--------|--------|-----------|
@@ -28,9 +140,36 @@ mounted display) and are mapped to the landscape screen automatically.
 | Wireframe cube | `ZMK_PANIM_EFFECT_CUBE` | true 3D spin |
 | Rotozoomer | `ZMK_PANIM_EFFECT_ROTOZOOM` | rotating pulsing checkerboard |
 | Rain | `ZMK_PANIM_EFFECT_RAIN` | streaks and splash rings, never repeats |
+| [Double helix](docs/previews/helix.gif) | `ZMK_PANIM_EFFECT_HELIX` | rotating strands with connecting rungs |
+| [Pendulum](docs/previews/pendulum.gif) | `ZMK_PANIM_EFFECT_PENDULUM` | phase-shifted pendulum wave |
+| [Spring](docs/previews/spring.gif) | `ZMK_PANIM_EFFECT_SPRING` | compression wave down a coil |
+| [Chladni](docs/previews/chladni.gif) | `ZMK_PANIM_EFFECT_CHLADNI` | standing-wave nodal patterns |
+| [Wavefronts](docs/previews/wavefronts.gif) | `ZMK_PANIM_EFFECT_WAVEFRONTS` | expanding rings from two moving sources |
+| [Trefoil](docs/previews/trefoil.gif) | `ZMK_PANIM_EFFECT_TREFOIL` | spinning knot with hidden crossings |
+| [Saturn](docs/previews/saturn.gif) | `ZMK_PANIM_EFFECT_SATURN` | tilted globe with rings and an orbiting moon |
+| [Tunnel](docs/previews/tunnel.gif) | `ZMK_PANIM_EFFECT_TUNNEL` | twisting octagonal gates |
+| [Ridgeline](docs/previews/ridgeline.gif) | `ZMK_PANIM_EFFECT_RIDGELINE` | scrolling terrain and perspective grid |
+| [Gyroscope](docs/previews/gyroscope.gif) | `ZMK_PANIM_EFFECT_GYROSCOPE` | independently rotating gimbal rings |
+| [Sunflower](docs/previews/sunflower.gif) | `ZMK_PANIM_EFFECT_SUNFLOWER` | golden-angle seed spiral |
+| [Wind tree](docs/previews/windtree.gif) | `ZMK_PANIM_EFFECT_WINDTREE` | swaying fractal branches and falling leaves |
+| [Koch snow](docs/previews/koch.gif) | `ZMK_PANIM_EFFECT_KOCH` | drifting snowflake fractals |
+| [Dragon fold](docs/previews/dragon.gif) | `ZMK_PANIM_EFFECT_DRAGON` | folding paper dragon curve |
+| [Hilbert](docs/previews/hilbert.gif) | `ZMK_PANIM_EFFECT_HILBERT` | tracers following a space-filling curve |
+| [Vortex](docs/previews/vortex.gif) | `ZMK_PANIM_EFFECT_VORTEX` | rotating logarithmic spiral |
+| [Moiré](docs/previews/moire.gif) | `ZMK_PANIM_EFFECT_MOIRE` | interference between two circular gratings |
+| [Voronoi](docs/previews/voronoi.gif) | `ZMK_PANIM_EFFECT_VORONOI` | moving cells and seed points |
+| [Truchet](docs/previews/truchet.gif) | `ZMK_PANIM_EFFECT_TRUCHET` | scrolling quarter-circle tiles |
+| [Kaleidoscope](docs/previews/kaleidoscope.gif) | `ZMK_PANIM_EFFECT_KALEIDOSCOPE` | eightfold mirrored waves |
+| [Moon phase](docs/previews/moon.gif) | `ZMK_PANIM_EFFECT_MOON` | lunar phases above rippling water |
+| [Hourglass](docs/previews/hourglass.gif) | `ZMK_PANIM_EFFECT_HOURGLASS` | draining and flipping hourglass |
+| [Fountain](docs/previews/fountain.gif) | `ZMK_PANIM_EFFECT_FOUNTAIN` | parabolic water jets |
+| [Shoal](docs/previews/shoal.gif) | `ZMK_PANIM_EFFECT_SHOAL` | swimming fish and rising bubbles |
+| [Galton board](docs/previews/galton.gif) | `ZMK_PANIM_EFFECT_GALTON` | balls bouncing down a triangular pegboard |
 
-Previews (rendered at the display's native resolution): see
-[docs/previews](docs/previews).
+The [previews](docs/previews) show the default 30 × 80 animation area enlarged
+4×. The 25 effects from Double helix through Galton board loop every 80 frames
+(10 seconds at the default 8 fps). Fountain and Galton board randomize their
+paths at startup.
 
 ## Installation
 
@@ -46,7 +185,7 @@ manifest:
   projects:
     - name: zmk
       remote: zmkfirmware
-      revision: v0.3.0
+      revision: 603bc3c75759ae59ead26d7e772f91157833a2e8
       import: app/west.yml
     - name: zmk-peripheral-animations
       remote: delneet
@@ -84,6 +223,16 @@ CONFIG_ZMK_PANIM_X=0
 CONFIG_ZMK_PANIM_HEIGHT=92
 ```
 
+With the Corne nice!view layout (`nice_epaper`), use these overrides in
+`nice_epaper.conf` to leave space for the Bluetooth and battery widgets.
+
+```ini
+CONFIG_ZMK_PANIM_X=0
+CONFIG_ZMK_PANIM_Y=0
+CONFIG_ZMK_PANIM_WIDTH=68
+CONFIG_ZMK_PANIM_HEIGHT=120
+```
+
 ### Standalone (no zmk-nice-oled)
 
 The module provides the whole status screen, showing only the animation:
@@ -99,6 +248,30 @@ CONFIG_ZMK_PANIM_EFFECT_MATRIX=y
 Do not combine `ZMK_PANIM_STANDALONE` with another module that provides the
 custom status screen.
 
+#### Layout mode (status widgets)
+
+`CONFIG_ZMK_PANIM_LAYOUT=y` (requires standalone mode) composes status widgets
+and the animation on the full display. Coordinates are in portrait
+orientation, starting at the top left. ZMK Display Designer generates these
+settings; you can also write them by hand:
+
+```ini
+CONFIG_ZMK_PANIM_LAYOUT=y
+CONFIG_ZMK_PANIM_LEFT=1         # animation position
+CONFIG_ZMK_PANIM_TOP=36
+CONFIG_ZMK_PANIM_WIDTH=30       # animation size
+CONFIG_ZMK_PANIM_HEIGHT=92
+CONFIG_ZMK_PANIM_BATTERY_X=1    # widget position; X=-1 (default) omits it
+CONFIG_ZMK_PANIM_BATTERY_Y=18
+# CONFIG_ZMK_PANIM_HIDE_EFFECT=y  # show widgets only
+```
+
+Each widget has an `_X` and `_Y` option: `BATTERY`, `LINK` (Bluetooth),
+`LAYER`, `PROFILE` (Bluetooth profile), `WPM` (typing speed), `GRAPH` (WPM
+graph), `MODS` (modifiers), `PUP` (pixel pup) and `CAT` (drum cat). See
+[Kconfig.layout](Kconfig.layout) and the examples in
+[examples/designer](examples/designer).
+
 ## Tuning
 
 ```ini
@@ -110,8 +283,10 @@ CONFIG_ZMK_PANIM_FRAME_MS=125  # larger = less CPU and display traffic
 CONFIG_ZMK_PANIM_INVERT=n
 ```
 
-RAM cost: one `WIDTH x HEIGHT` canvas buffer (2.4 KB at defaults) plus a few
-hundred bytes of effect state.
+The canvas uses one `lv_color_t` per pixel. With 1-byte colors this takes
+2,400 bytes at the defaults, 2,760 bytes at 30 × 92 and 8,160 bytes at
+68 × 120. Effect state varies. For example, Trefoil stores 768 bytes of
+projected points. CPU cost varies with the effect and canvas size.
 
 ## Adding effects
 
@@ -122,10 +297,10 @@ void panim_effect_init(void);
 void panim_effect_render(struct panim_fb *fb, uint32_t frame);
 ```
 
-Draw with `panim_px(fb, x, y)` / `panim_line(...)` in portrait coordinates;
+Draw with `panim_px(fb, x, y)` and `panim_line(...)` in portrait coordinates.
+Use `panim_clear_px(fb, x, y)` to erase a pixel. All three respect inversion
+and rotation. Shared geometry helpers are in [drawing.h](src/effects/drawing.h).
 `panim_sin()` (256-step integer sine) and `panim_rand()` (xorshift32) are
 provided. Add a Kconfig choice entry and a CMake line, and send a PR.
 
-Frame-based (precomputed bitmap) animations are a planned second source
-type behind the same interface — the render method is selected at build
-time, so runtime cost stays zero either way.
+Frame-based (precomputed bitmap) playback is planned.
