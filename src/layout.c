@@ -1,6 +1,8 @@
 /* SPDX-License-Identifier: MIT */
 #include <zephyr/kernel.h>
 #include <zmk/battery.h>
+#include <string.h>
+#include "design.h"
 #include "layout.h"
 #include "widgets.h"
 
@@ -37,10 +39,21 @@ PANIM_WIDGETS(CHECK)
 #define POSITION(id, label, w, h, remote, styles)                                         \
     [PANIM_##id] = {CONFIG_ZMK_PANIM_##id##_X, CONFIG_ZMK_PANIM_##id##_Y,                \
                     SIZE(styles, PICK_W, w), SIZE(styles, PICK_H, h), STYLE(styles)},
-static const struct position {
-    int16_t x, y;
-    uint8_t width, height, style;
-} positions[] = {PANIM_WIDGETS(POSITION)};
+static const struct panim_place built_in[] = {PANIM_WIDGETS(POSITION)};
+
+#ifdef CONFIG_ZMK_PANIM_LIVE
+static struct panim_place positions[PANIM_COUNT];
+
+void panim_layout_default(struct panim_place *places) {
+    memcpy(places, built_in, sizeof(built_in));
+}
+
+void panim_layout_apply(const struct panim_place *places) {
+    memcpy(positions, places, sizeof(positions));
+}
+#else
+#define positions built_in
+#endif
 
 static int signal_value(int id) {
     switch (id) {
@@ -67,7 +80,7 @@ static int signal_value(int id) {
 
 void panim_layout_draw(panim_pixel_t *pixels, panim_pixel_t fg, panim_pixel_t bg, uint32_t ms) {
     for (int id = 0; id < PANIM_COUNT; id++) {
-        const struct position p = positions[id];
+        const struct panim_place p = positions[id];
         if (p.x < 0) continue;
         int value = signal_value(id);
         const char *label = NULL;

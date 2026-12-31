@@ -5,10 +5,10 @@
  * y down), the way you look at a vertically mounted keyboard display.
  * The framework maps them onto the landscape screen (rotated 90 CW).
  *
- * Exactly one effect is compiled per build (Kconfig choice). An effect
- * implements panim_effect_init() and panim_effect_render(). Frame-based
- * sources can be added later as an alternative "effect" that plays
- * precomputed bitmaps; the render-method switch happens at build time.
+ * An effect implements panim_effect_init() and panim_effect_render().
+ * Normally exactly one effect is compiled per build (Kconfig choice) and
+ * its size is fixed. In live mode (CONFIG_ZMK_PANIM_LIVE) every effect is
+ * compiled, under its own names, and the size is set at runtime.
  *
  * SPDX-License-Identifier: MIT
  */
@@ -36,8 +36,20 @@ typedef uint8_t panim_pixel_t;
 #define PANIM_BLACK ((panim_pixel_t)0x00)
 #define PANIM_WHITE ((panim_pixel_t)0xFF)
 
+#ifdef CONFIG_ZMK_PANIM_LIVE
+#include <zephyr/devicetree.h>
+#include <zephyr/sys/util.h>
+extern int panim_width, panim_height;
+#define PANIM_W panim_width
+#define PANIM_H panim_height
+/* Static effect state is sized for the longest side of the display. */
+#undef PANIM_CAPACITY
+#define PANIM_CAPACITY(n)                                                                 \
+    MAX(DT_PROP(DT_CHOSEN(zephyr_display), width), DT_PROP(DT_CHOSEN(zephyr_display), height))
+#else
 #define PANIM_W CONFIG_ZMK_PANIM_WIDTH
 #define PANIM_H CONFIG_ZMK_PANIM_HEIGHT
+#endif
 
 struct panim_fb {
     panim_pixel_t *buf; /* landscape buffer, PANIM_H wide x PANIM_W tall */

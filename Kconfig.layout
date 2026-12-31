@@ -122,4 +122,27 @@ config ZMK_PANIM_CAT_Y
     int "Drum cat Y"
     default 0
 
+config ZMK_PANIM_LIVE
+    bool "Live mode: change the display from ZMK Display Designer over USB"
+    depends on ZMK_USB && (!ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL)
+    select SERIAL
+    select UART_INTERRUPT_DRIVEN
+    select USB_CDC_ACM
+    help
+      Compiles every effect and takes the layout from a design that the
+      designer sends over a USB serial port, on the half that is plugged
+      in. The settings above are the design shown until one arrives, and
+      a sent design can be stored in flash. Costs roughly 30 KB of flash
+      and 12 KB of RAM.
+
+      Needs a USB serial port in the devicetree, for example in
+      config/<shield>.overlay of your zmk-config:
+
+        / { chosen { panim,live-uart = &panim_live_uart; }; };
+        &zephyr_udc0 {
+            panim_live_uart: panim_live_uart {
+                compatible = "zephyr,cdc-acm-uart";
+            };
+        };
+
 endif # ZMK_PANIM_LAYOUT

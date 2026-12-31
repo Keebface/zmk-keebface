@@ -8,6 +8,7 @@ import {typingMeter,counts,modifierBits} from './typing.js'
 import {resize} from './image.js'
 import {halfModel,halfSvg,keyForCode} from './keyboard.js'
 import {drawBits,uploadDialog,drawDialog} from './paint.js'
+import {encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
 
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
@@ -20,6 +21,7 @@ const miryokuLayers=['Base','Extra','Tap','Button','Nav','Mouse','Media','Num','
 const json = async path => (await fetch(path)).json()
 const [widgets,effects,hardware,groups,stills,layouts]=await Promise.all(['./wasm/widgets.json','./wasm/effects.json',
   './hardware.json','./groups.json','./stills.json','./layouts.json'].map(json)).catch(fail)
+const effectIds=(await json('./wasm/live.json').catch(fail)).effects
 await prepare(effects).catch(fail)
 function fail(error) {
   $('toast').textContent='Renderer unavailable. Run scripts/build-web.py and serve the web folder over HTTP.'
@@ -847,9 +849,63 @@ document.addEventListener('keyup',e=>{
   light(e.code,false)
 })
 addEventListener('blur',unlight)
+// Live push: while a keyboard is connected, its display follows the central display of the design.
+let keyboard=null
+function unplugged(message) {
+  if (!keyboard) return
+  keyboard.transport.close()
+  keyboard=null
+  $('connect').setAttribute('aria-pressed',false)
+  $('connect').querySelector('span').textContent='Connect keyboard'
+  $('keep').hidden=true
+  if (message) toast(message)
+}
+function pushDesign() {
+  if (!keyboard) return
+  const central=doc.sides[doc.central]
+  if (central.w!==keyboard.hello.w || central.h!==keyboard.hello.h) {
+    return unplugged(mismatch(keyboard.hello,central,keyboard.hello.effects,keyboard.hello.widgets))
+  }
+  try { keyboard.push.update(encodeDesign(central,widgets,effectIds)) } catch (error) { unplugged(error.message) }
+}
+async function connect() {
+  if (keyboard) return unplugged('Keyboard disconnected. It keeps showing the last design until it restarts.')
+  if (!navigator.serial) return toast('Live push needs Web Serial: use Chrome or Edge on a computer.')
+  let port
+  try { port=await navigator.serial.requestPort({filters:[usbFilter]}) } catch { return }
+  let transport
+  try {
+    await port.open({baudRate:115200})
+    transport=serialTransport(port,()=>unplugged('The keyboard was unplugged.'))
+    const connection=link(transport)
+    const hello=await connection.hello()
+    const problem=mismatch(hello,doc.sides[doc.central],Object.keys(effectIds).length,Object.keys(widgets).length)
+    if (problem) throw Error(problem)
+    keyboard={transport,connection,hello,push:pusher(connection.set,error=>unplugged(error.message))}
+  } catch (error) {
+    if (transport) transport.close(); else port.close().catch(()=>{})
+    return toast(error.message==='The keyboard did not answer'
+      ? 'The keyboard did not answer. Its firmware needs live mode (CONFIG_ZMK_PANIM_LIVE).' : error.message)
+  }
+  $('connect').setAttribute('aria-pressed',true)
+  $('connect').querySelector('span').textContent='Disconnect'
+  $('keep').hidden=false
+  toast('Connected: the '+names[doc.central].toLowerCase()+' display follows the editor.')
+  pushDesign()
+}
+$('connect').onclick=connect
+$('keep').onclick=async()=>{
+  if (!keyboard) return
+  try {
+    await keyboard.connection.save()
+    toast('Stored on the keyboard.')
+  } catch (error) { toast(error.message) }
+}
+
 let hover=null
 let last=performance.now()
 function tick(now) {
+  pushDesign()
   if (playing && !document.hidden) {
     time+=Math.min(now-last,100)
     draw()

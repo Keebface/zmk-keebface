@@ -34,6 +34,8 @@ const paths={
   line:'M5 19 19 5M3 21h4v-4H3zM17 7h4V3h-4z',
   fill:'M5 11l6-6 8 8-6 6zM5 11h14M20 17q-2 3 0 4 2-1 0-4',
   invert:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 3v18M12 7l4.5-2.5M12 12l7-4M12 17l8-3.5',
+  usb:'M12 22v-9m0 0-4-3V7m4 6 4-2V8M12 13V5m-2 0 2-3 2 3zM7 7h2v-2H7zM15 8h2V6h-2z',
+  keep:'M5 3h11l3 3v15H5zM8 3v6h7V3M8 21v-7h8v7',
   'nudge-up':'M12 19V5m-6 6 6-6 6 6',
   'nudge-down':'M12 5v14m-6-6 6 6 6-6',
   'nudge-left':'M19 12H5m6-6-6 6 6 6',

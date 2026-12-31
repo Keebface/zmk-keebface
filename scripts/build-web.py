@@ -12,11 +12,11 @@ os.environ.setdefault("ZIG_GLOBAL_CACHE_DIR", str(Path("tmp/zig-cache").resolve(
 zig = os.environ.get("ZIG", "zig")
 
 
-def compile_module(name, sources, exports):
+def compile_module(name, sources, exports, folder=out):
     subprocess.run([zig, "cc", "-target", "wasm32-wasi", "-mexec-model=reactor",
                     "-Oz", "-s", "-DPANIM_WEB", "-Isrc", *sources,
                     *["-Wl,--export=" + sym for sym in exports],
-                    "-o", out / (name + ".wasm")], check=True)
+                    "-o", folder / (name + ".wasm")], check=True)
 
 
 effects = {}
@@ -29,6 +29,15 @@ for label, symbol in re.findall(r"^\| \[?([^\]|]+?)\]?(?:\(.*?\))? \| `ZMK_PANIM
     if symbol.lower() in effects:
         effects[symbol.lower()] = label
 (out / "effects.json").write_text(json.dumps(effects, indent=2))
+
+# Live mode: the firmware's effect ids, and its decoder and framing for the web tests.
+ids = re.findall(r"^ +X\(\w+, (\w+)\)", Path("src/effects.h").read_text(), re.M)
+assert sorted(ids) == sorted([*effects, "image"]), "src/effects.h must list every file in src/effects"
+(out / "live.json").write_text(json.dumps({"effects": {name: i for i, name in enumerate(ids)}}, indent=2))
+compile_module("live", ["scripts/live-shim.c", "src/design.c", "src/wire.c"],
+               ["input", "output", "frame_bytes", "wire_payload", "effect_count", "widget_count",
+                "decode", "wire_reset", "wire_feed", "wire_type", "wire_length", "wire_frame", "crc"],
+               Path("web/test"))
 compile_module("widgets", ["src/widgets.c"], ["widget", "style", "label", "layers"])
 
 header = Path("src/widgets.h").read_text()

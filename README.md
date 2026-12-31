@@ -76,6 +76,32 @@ The generated `west.yml` pins ZMK `main` at a build-tested commit (Zephyr 4.1,
 LVGL 9). The module does not build on ZMK v0.3 or older. For a custom display resolution, add
 the display shield to `build.yaml` yourself.
 
+### Live mode (experimental)
+
+With `CONFIG_ZMK_PANIM_LIVE=y` on the central half, the designer's
+**Connect keyboard** button shows the central display of the design on the
+keyboard while you edit, over USB (Web Serial: Chrome or Edge on a
+computer). **Save to keyboard** stores the design in flash; without it the
+keyboard returns to its built-in design after a restart. The layout set
+through Kconfig stays the built-in design. Live mode compiles every effect
+and costs roughly 32 KB of flash and 15 KB of RAM. The other half is not
+live yet.
+
+It needs a USB serial port in the devicetree, for example in
+`config/<shield>_left.overlay` of your zmk-config:
+
+```dts
+/ { chosen { panim,live-uart = &panim_live_uart; }; };
+&zephyr_udc0 {
+    panim_live_uart: panim_live_uart {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};
+```
+
+The export does not add this yet. Live mode builds, but has not run on a
+keyboard.
+
 ### Keymaps
 
 - **Stock keymap**: the keymap that ships with the keyboard in ZMK.

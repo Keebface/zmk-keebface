@@ -32,9 +32,6 @@ jobs:
         with:
           node-version: 26
 
-      - name: Test editor logic
-        run: node --test web/test/
-
       - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
         with:
           version: 0.14.1
@@ -43,6 +40,10 @@ jobs:
 
       - name: Build WebAssembly renderers
         run: python3 scripts/build-web.py
+
+      # After the build: the live-link tests run the firmware's decoder as WebAssembly.
+      - name: Test editor logic
+        run: node --test web/test/
 
       # Publish the app without its tests.
       - name: Stage site
