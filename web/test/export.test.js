@@ -40,6 +40,23 @@ describe('half .conf files', () => {
     assert.equal(conf.some(l => /INVERT|ROTATE_180/.test(l)), false)
   })
 
+  it('add INVERT_SCREEN only to the half whose whole display is inverted', () => {
+    const doc = fx.design({left:[fx.animation()]})
+    doc.sides[1].invert = true
+
+    assert.equal(left(doc).some(l => l.includes('INVERT')), false)
+    assert.ok(right(doc).includes('CONFIG_ZMK_PANIM_INVERT_SCREEN=y'))
+  })
+
+  it('add INVERT_SCREEN next to INVERT when the display and its animation are both inverted', () => {
+    const doc = fx.design({left:[fx.animation({invert:true})]})
+    doc.sides[0].invert = true
+
+    const conf = left(doc)
+
+    assert.ok(conf.includes('CONFIG_ZMK_PANIM_INVERT=y') && conf.includes('CONFIG_ZMK_PANIM_INVERT_SCREEN=y'))
+  })
+
   it('add INVERT when the animation is inverted', () => {
     const conf = left(fx.design({left:[fx.animation({invert:true})]}))
 

@@ -42,13 +42,13 @@ const view = items => ({w:68, h:160, items})
 function decode(blob, w = 68, h = 160) {
   new Uint8Array(firmware.memory.buffer, firmware.input(), blob.length).set(blob)
   const error = firmware.decode(blob.length, w, h)
-  const out = new Int32Array(firmware.memory.buffer, firmware.output(), 9 + 5 * 9)
-  const [effect, x, y, width, height, invert, flip, ms, image] = out
+  const out = new Int32Array(firmware.memory.buffer, firmware.output(), 10 + 5 * 9)
+  const [effect, x, y, width, height, invert, flip, ms, image, invertScreen] = out
   const places = Object.fromEntries(Object.entries(widgets()).map(([key, {id}]) => {
-    const [px, py, pw, ph, style] = out.subarray(9 + 5 * id, 14 + 5 * id)
+    const [px, py, pw, ph, style] = out.subarray(10 + 5 * id, 15 + 5 * id)
     return [key, {x:px, y:py, w:pw, h:ph, style}]
   }).filter(([, place]) => place.x >= 0))
-  return {error, effect, x, y, w:width, h:height, invert, flip, ms, image, places}
+  return {error, effect, x, y, w:width, h:height, invert, flip, ms, image, invertScreen, places}
 }
 
 describe('encodeDesign', () => {
@@ -60,6 +60,11 @@ describe('encodeDesign', () => {
   it('sets the flip bit separately from the invert bit', () => {
     const blob = encodeDesign(view([helix({flip:true})]), widgets(), effectIds())
     assert.equal(blob[1], 2)
+  })
+
+  it('sets the whole-display invert bit, with and without an animation', () => {
+    const inverted = items => encodeDesign({...view(items), invert:true}, widgets(), effectIds())
+    assert.deepEqual([inverted([widget('link', 5, 2)])[1], inverted([helix({invert:true, flip:true})])[1]], [4, 7])
   })
 
   it('marks a display without animation with the no-effect id', () => {
@@ -128,6 +133,14 @@ describe('firmware decoder on encoded designs', () => {
     assert.deepEqual([got.error, got.invert, got.flip], [0, 1, 1])
   })
 
+  it('reads the whole-display invert apart from the animation invert', () => {
+    const read = (side, animation) => {
+      const got = decode(encodeDesign({...view([helix({invert:animation})]), invert:side}, widgets(), effectIds()))
+      return [got.error, got.invertScreen, got.invert]
+    }
+    assert.deepEqual([read(true, false), read(false, true), read(true, true)], [[0, 1, 0], [0, 0, 1], [0, 1, 1]])
+  })
+
   it('points at the image bytes behind the widgets', () => {
     const image = {key:'image', x:2, y:3, w:9, h:8, ms:125, flip:false, invert:false, bits:'ff'.repeat(8) + '00'}
     const got = decode(encodeDesign(view([image, widget('link', 5, 20)]), widgets(), effectIds()))
@@ -152,7 +165,7 @@ describe('firmware decoder on invalid blobs', () => {
   it('rejects an empty blob', () => assert.equal(decode(new Uint8Array()).error, errors.version))
   it('rejects another version', () => assert.equal(broken(b => { b[0] = DESIGN_VERSION + 1 }), errors.version))
   it('rejects a blob shorter than the header', () => assert.equal(decode(valid().subarray(0, 9)).error, errors.truncated))
-  it('rejects unknown flag bits', () => assert.equal(broken(b => { b[1] = 4 }), errors.flags))
+  it('rejects unknown flag bits', () => assert.equal(broken(b => { b[1] = 8 }), errors.flags))
   it('rejects an effect id past the last effect', () =>
     assert.equal(broken(b => { b[2] = firmware.effect_count() }), errors.effect))
   it('rejects an animation narrower than 8 pixels', () => assert.equal(broken(b => { b[5] = 7 }), errors.rectangle))
@@ -193,7 +206,7 @@ describe('firmware decoder on invalid blobs', () => {
 describe('decodeDesign', () => {
   const full = () => view([helix({invert:true, flip:true, ms:300}), widget('battery', 33, 4, 'icon'), widget('link', 5, 2),
     widget('layer', 3, 139, 'name'), widget('profile', 40, 20, 'dots'), widget('wpm', 36, 115)])
-  const read = blob => decodeDesign(blob, widgets(), effectIds())
+  const read = blob => decodeDesign(blob, widgets(), effectIds()).items
   const blob = () => encodeDesign(full(), widgets(), effectIds())
   const broken = change => { const bytes = blob(); change(bytes); return () => read(bytes) }
 
@@ -203,6 +216,11 @@ describe('decodeDesign', () => {
     const image = {key:'image', x:2, y:3, w:9, h:9, ms:125, flip:false, invert:false, bits:'0f'.repeat(10) + '80'}
     const side = view([image, widget('link', 5, 20)])
     assert.deepEqual(read(encodeDesign(side, widgets(), effectIds())), side.items)
+  })
+
+  it('returns whether the whole display is inverted', () => {
+    const inverted = invert => decodeDesign(encodeDesign({...full(), invert}, widgets(), effectIds()), widgets(), effectIds())
+    assert.deepEqual([inverted(true).invert, inverted(false).invert, inverted(true).items], [true, false, full().items])
   })
 
   it('returns only widgets when the keyboard shows no animation', () => {
@@ -236,6 +254,11 @@ describe('firmware encoder', () => {
   it('writes the image pixels after the widgets', () => {
     const image = {key:'image', x:2, y:3, w:9, h:9, ms:125, flip:true, invert:false, bits:'0f'.repeat(10) + '80'}
     const blob = encodeDesign(view([image, widget('link', 5, 20)]), widgets(), effectIds())
+    assert.deepEqual(again(blob), [...blob])
+  })
+
+  it('writes the whole-display invert', () => {
+    const blob = encodeDesign({...view([helix({flip:true}), widget('link', 5, 2)]), invert:true}, widgets(), effectIds())
     assert.deepEqual(again(blob), [...blob])
   })
 

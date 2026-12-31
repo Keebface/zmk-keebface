@@ -279,7 +279,13 @@ CONFIG_ZMK_PANIM_HEIGHT=92
 CONFIG_ZMK_PANIM_BATTERY_X=1    # widget position; X=-1 (default) omits it
 CONFIG_ZMK_PANIM_BATTERY_Y=18
 # CONFIG_ZMK_PANIM_HIDE_EFFECT=y  # show widgets only
+# CONFIG_ZMK_PANIM_INVERT_SCREEN=y  # swap black and white on the whole display
 ```
+
+`CONFIG_ZMK_PANIM_INVERT_SCREEN=y` inverts the background, the widgets and the
+animation of that half, for example for dark graphics on a light nice!view.
+`CONFIG_ZMK_PANIM_INVERT` inverts only the animation rectangle. In the designer
+the first is in the display dialog (the button under each display).
 
 Each widget has an `_X` and `_Y` option: `BATTERY`, `LINK` (Bluetooth),
 `LAYER`, `PROFILE` (Bluetooth profile), `WPM` (typing speed), `GRAPH` (WPM

@@ -60,7 +60,7 @@ export const design = ({left = [], right = [], ...overrides} = {}) => ({
   version: 2,
   name: 'Test',
   central: 0,
-  sides: [{w:68, h:160, items:left}, {w:68, h:160, items:right}],
+  sides: [{w:68, h:160, invert:false, items:left}, {w:68, h:160, invert:false, items:right}],
   build: build(),
   ...overrides,
 })

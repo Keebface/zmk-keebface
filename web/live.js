@@ -2,7 +2,7 @@
 // blob in checksummed frames over USB serial. The firmware side is src/design.c and src/wire.c.
 
 export const WIRE_VERSION = 2
-export const DESIGN_VERSION = 2
+export const DESIGN_VERSION = 3
 export const NO_EFFECT = 0xff
 export const REPLY = 0x80
 export const GAP_MS = 1000
@@ -36,11 +36,12 @@ export function encodeDesign(side, widgets, effectIds) {
   const image = animation?.bits ? Uint8Array.from(animation.bits.match(/../g) ?? [], pair => parseInt(pair, 16)) : []
   const blob = new Uint8Array(10 + 4 * placed.length + image.length)
   blob[0] = DESIGN_VERSION
+  blob[1] = side.invert ? 4 : 0
   blob[2] = NO_EFFECT
   if (animation) {
     const id = effectIds[animation.key]
     if (!Number.isInteger(id)) throw Error('The keyboard firmware has no animation "' + animation.key + '"')
-    blob.set([(animation.invert ? 1 : 0) | (animation.flip ? 2 : 0), id, animation.x, animation.y,
+    blob.set([blob[1] | (animation.invert ? 1 : 0) | (animation.flip ? 2 : 0), id, animation.x, animation.y,
       animation.w, animation.h, animation.ms & 0xff, animation.ms >> 8], 1)
   }
   blob[9] = placed.length
@@ -55,7 +56,8 @@ export function encodeDesign(side, widgets, effectIds) {
 }
 
 /**
- * Decodes a blob read from the keyboard into the items of a side: the reverse of encodeDesign().
+ * Decodes a blob read from the keyboard into {invert, items} of a side: the reverse of
+ * encodeDesign().
  * The keyboard is outside this page, so pass the result through the model's validate().
  */
 export function decodeDesign(blob, widgets, effectIds) {
@@ -82,7 +84,7 @@ export function decodeDesign(blob, widgets, effectIds) {
     const size = style ?? widget
     items.push(style ? {key, x, y, w:size.w, h:size.h, style:style.id} : {key, x, y, w:size.w, h:size.h})
   }
-  return items
+  return {invert:!!(blob[1] & 4), items}
 }
 
 /** Wraps a payload in a frame: 'PA', type, length, payload, CRC. */

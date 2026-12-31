@@ -169,7 +169,7 @@ function scale() {
 const sources=[new Map(),new Map()]
 function draw() {
   const layerLabel=layerName(simulation.layer)
-  doc.sides.forEach(({w,h,items},n)=>{
+  doc.sides.forEach(({w,h,items,invert},n)=>{
     const target=$('canvas'+n)
     if (target.width!==w || target.height!==h) {target.width=w;target.height=h}
     const ctx=target.getContext('2d')
@@ -183,6 +183,13 @@ function draw() {
       ctx.fillStyle=i.invert ? inks[n] : '#000'
       if (!i.invert) ctx.fillRect(i.x,i.y,i.w,i.h)
       ctx.drawImage(canvas,i.x,i.y)
+    }
+    if (invert) {
+      // Swaps black and white; the transparent background becomes white.
+      ctx.globalCompositeOperation='difference'
+      ctx.fillStyle='#fff'
+      ctx.fillRect(0,0,w,h)
+      ctx.globalCompositeOperation='source-over'
     }
   })
   $('signals').textContent=speed(time)+' WPM  ·  L'+simulation.layer+'  ·  '+simulation.battery+'%'
@@ -474,10 +481,12 @@ function display(n) {
   dialog(names[n]+' display',`
     <label>Display<select id="type"><option>nice!view</option><option>OLED</option><option>Custom</option></select></label>
     <div class="row">${numeric('Width (px)','w',s.w,16,400)}${numeric('Height (px)','h',s.h,16,400)}</div>
+    <label class="line">Invert the whole display<input name="invert" type="checkbox" ${s.invert?'checked':''}></label>
     <label>Keyboard role<select name="central"><option value="0">Left central · Right peripheral</option><option value="1">Right central · Left peripheral</option></select></label>
     <p id="reflow"></p>`,data=>{
       change(()=>{
         fit(s,Number(data.get('w')),Number(data.get('h')))
+        s.invert=data.has('invert')
         active=n
         doc.central=Number(data.get('central'))
         zoom=0
@@ -898,9 +907,9 @@ async function connect() {
     // Start from what the keyboard shows, so that connecting does not replace it.
     try {
       const shown=structuredClone(doc)
-      shown.sides[doc.central].items=decodeDesign(await connection.get(),widgets,effectIds)
-      const items=validate(shown).sides[doc.central].items
-      change(()=>{ doc.sides[doc.central].items=items })
+      Object.assign(shown.sides[doc.central],decodeDesign(await connection.get(),widgets,effectIds))
+      const {items,invert}=validate(shown).sides[doc.central]
+      change(()=>{ Object.assign(doc.sides[doc.central],{items,invert}) })
       loaded=true
     } catch {}
     keyboard={transport,connection,hello,push:pusher(connection.set,error=>unplugged(error.message))}

@@ -25,11 +25,12 @@ enum panim_design_error panim_design_decode(const uint8_t *blob, size_t len, int
                                             int screen_h, struct panim_design *out) {
     if (len < 1 || blob[0] != PANIM_DESIGN_VERSION) return PANIM_DESIGN_VERSION_UNKNOWN;
     if (len < PANIM_DESIGN_HEADER) return PANIM_DESIGN_TRUNCATED;
-    if (blob[1] & ~3) return PANIM_DESIGN_BAD_FLAGS;
+    if (blob[1] & ~7) return PANIM_DESIGN_BAD_FLAGS;
 
     *out = (struct panim_design){
         .invert = blob[1] & 1,
         .flip = (blob[1] >> 1) & 1,
+        .invert_screen = (blob[1] >> 2) & 1,
         .effect = blob[2],
         .x = blob[3],
         .y = blob[4],
@@ -84,8 +85,8 @@ size_t panim_design_encode(const struct panim_design *d, uint8_t *out) {
         image = ((size_t)d->w * d->h + 7) / 8;
     }
     const uint8_t head[PANIM_DESIGN_HEADER] = {
-        PANIM_DESIGN_VERSION, d->invert | d->flip << 1, d->effect, d->x, d->y, d->w, d->h,
-        d->frame_ms & 0xFF,   d->frame_ms >> 8};
+        PANIM_DESIGN_VERSION, d->invert | d->flip << 1 | d->invert_screen << 2, d->effect, d->x,
+        d->y, d->w, d->h, d->frame_ms & 0xFF, d->frame_ms >> 8};
     memcpy(out, head, sizeof(head));
     uint8_t *next = out + sizeof(head);
     for (int id = 0; id < PANIM_COUNT; id++) {

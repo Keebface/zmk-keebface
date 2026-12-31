@@ -38,6 +38,7 @@ export function exporter(widgets, hardware) {
       if (effect.flip) lines.push('CONFIG_ZMK_PANIM_ROTATE_180=y')
       if (effect.bits) lines.push('CONFIG_ZMK_PANIM_IMAGE_DATA="' + effect.bits + '"')
     } else lines.push('CONFIG_ZMK_PANIM_HIDE_EFFECT=y')
+    if (side.invert) lines.push('CONFIG_ZMK_PANIM_INVERT_SCREEN=y')
     for (const item of side.items.filter(i => widgets[i.key]).sort((a,b) => widgets[a.key].id - widgets[b.key].id)) {
       const name = 'CONFIG_ZMK_PANIM_' + item.key.toUpperCase()
       if (n !== doc.central && widgets[item.key].central) {

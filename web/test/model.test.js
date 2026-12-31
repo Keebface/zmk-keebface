@@ -209,6 +209,27 @@ describe('validate', () => {
 
   it('rejects an invert that is not a boolean', () => invalid(fx.design({left:[fx.animation({invert:'yes'})]})))
 
+  it('keeps a display that is inverted as a whole, per side', () => {
+    const doc = fx.design()
+    doc.sides[1].invert = true
+
+    assert.deepEqual(model().validate(doc).sides.map(side => side.invert), [false, true])
+  })
+
+  it('opens a design saved before displays could be inverted, with both displays not inverted', () => {
+    const doc = fx.design({left:[fx.link()]})
+    for (const side of doc.sides) delete side.invert
+
+    assert.deepEqual(model().validate(doc), fx.design({left:[fx.link()]}))
+  })
+
+  it('rejects a display invert that is not a boolean', () => {
+    const doc = fx.design()
+    doc.sides[0].invert = 1
+
+    invalid(doc)
+  })
+
   it('accepts an image in the animation slot and keeps its bits', () => {
     const doc = fx.design({left:[fx.image({x:3, y:4, ms:500, flip:true, invert:true}), fx.link({x:20})]})
 

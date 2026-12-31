@@ -39,7 +39,7 @@ export function editorModel(widgets, effects, hardware) {
   }
 
   function initial() {
-    const side = items => ({w:68, h:160, items:[...items, element('battery',33,4), element('link',5,2)]})
+    const side = items => ({w:68, h:160, invert:false, items:[...items, element('battery',33,4), element('link',5,2)]})
     const miryoku = Object.fromEntries(Object.keys(miryokuOptions).map(k => [k, '']))
     return {version:2, name:'Corne setup', central:0, sides:[
       side([element('helix',6,25,56,70), element('graph',4,106), element('wpm',36,105),
@@ -75,11 +75,12 @@ export function editorModel(widgets, effects, hardware) {
     check(doc?.version === 2 && typeof doc.name === 'string' && doc.name.length <= 60 &&
       plainName(doc.name) === doc.name &&
       integer(doc.central,0,1) && Array.isArray(doc.sides) && doc.sides.length === 2)
-    const sides = doc.sides.map(({w,h,items}) => {
-      check(integer(w,16,400) && integer(h,16,400) && Array.isArray(items) &&
+    // `invert` (the whole display) is absent from designs saved before it existed.
+    const sides = doc.sides.map(({w,h,items,invert=false}) => {
+      check(integer(w,16,400) && integer(h,16,400) && typeof invert === 'boolean' && Array.isArray(items) &&
         items.length <= Object.keys(widgets).length + 1)
       const seen = new Set()
-      return {w,h,items:items.map(item => {
+      return {w,h,invert,items:items.map(item => {
         const {key,x,y,w:width,h:height,ms,flip,invert,style,bits} = item
         check(typeof key === 'string' &&
           (Object.hasOwn(widgets,key) || Object.hasOwn(effects,key) || key === IMAGE))

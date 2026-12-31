@@ -18,6 +18,7 @@ static struct panim_design design;
 int panim_width, panim_height;
 extern const uint8_t *panim_image;
 #define INVERT design.invert
+#define INVERT_SCREEN design.invert_screen
 #define FLIP design.flip
 #define HIDE (design.effect == PANIM_EFFECT_NONE)
 #define STILL (design.effect == PANIM_EFFECT_IMAGE)
@@ -38,6 +39,7 @@ static const struct {
 #define effect_render(fb, frame) effects[design.effect].render(fb, frame)
 #else
 #define INVERT IS_ENABLED(CONFIG_ZMK_PANIM_INVERT)
+#define INVERT_SCREEN IS_ENABLED(CONFIG_ZMK_PANIM_INVERT_SCREEN)
 #define FLIP IS_ENABLED(CONFIG_ZMK_PANIM_ROTATE_180)
 #define HIDE IS_ENABLED(CONFIG_ZMK_PANIM_HIDE_EFFECT)
 /* A still image never changes: draw it once, then only the widgets, which repaint their
@@ -48,13 +50,16 @@ static const struct {
 #define effect_render(fb, frame) panim_effect_render(fb, frame)
 #endif
 
-#define PANIM_BG (INVERT ? PANIM_BLACK : PANIM_WHITE)
-#define PANIM_FG (INVERT ? PANIM_WHITE : PANIM_BLACK)
+/* Inverting the animation on an inverted screen gives it the normal polarity again. */
+#define PANIM_BG (!INVERT != !INVERT_SCREEN ? PANIM_BLACK : PANIM_WHITE)
+#define PANIM_FG (!INVERT != !INVERT_SCREEN ? PANIM_WHITE : PANIM_BLACK)
 
 #ifdef CONFIG_ZMK_PANIM_LAYOUT
-/* Invert applies to the animation rectangle only; screen and widgets keep normal polarity. */
-#define SCREEN_BG PANIM_WHITE
-#define SCREEN_FG PANIM_BLACK
+/* INVERT applies to the animation rectangle only; INVERT_SCREEN to the background, the widgets
+ * and the animation. Every pixel is drawn in one of these colours, so neither needs a pass
+ * over the canvas. */
+#define SCREEN_BG (INVERT_SCREEN ? PANIM_BLACK : PANIM_WHITE)
+#define SCREEN_FG (INVERT_SCREEN ? PANIM_WHITE : PANIM_BLACK)
 #define WIDTH PANIM_SCREEN_W
 #define HEIGHT PANIM_SCREEN_H
 #ifndef CONFIG_ZMK_PANIM_LIVE
@@ -119,6 +124,7 @@ void panim_default_design(struct panim_design *d) {
         .h = CONFIG_ZMK_PANIM_HEIGHT,
         .invert = IS_ENABLED(CONFIG_ZMK_PANIM_INVERT),
         .flip = IS_ENABLED(CONFIG_ZMK_PANIM_ROTATE_180),
+        .invert_screen = IS_ENABLED(CONFIG_ZMK_PANIM_INVERT_SCREEN),
         .frame_ms = CONFIG_ZMK_PANIM_FRAME_MS,
     };
     panim_layout_default(d->widgets);

@@ -1,9 +1,10 @@
 /* A display design as data: what the live mode draws, and the format it travels and is stored in.
  * No Zephyr dependencies, so the web tests run the same decoder.
  *
- * Blob, version 2 (all coordinates in portrait pixels):
- *   0     version (2)
- *   1     flags: bit 0 invert the animation, bit 1 rotate the animation 180 degrees
+ * Blob, version 3 (all coordinates in portrait pixels):
+ *   0     version (3)
+ *   1     flags: bit 0 invert the animation, bit 1 rotate the animation 180 degrees,
+ *         bit 2 invert the whole screen
  *   2     effect id (position in PANIM_EFFECTS), or 0xFF for no animation
  *   3..6  animation x, y, width, height
  *   7..8  milliseconds per frame, little endian
@@ -19,7 +20,7 @@
 #include "effects.h"
 #include "widgets.h"
 
-#define PANIM_DESIGN_VERSION 2
+#define PANIM_DESIGN_VERSION 3
 #define PANIM_EFFECT_NONE 0xFF
 #define PANIM_DESIGN_HEADER 10
 /* Largest blob for a screen of the given size. */
@@ -52,6 +53,7 @@ struct panim_place {
 struct panim_design {
     uint8_t effect, x, y, w, h;
     uint8_t invert, flip;
+    uint8_t invert_screen; /* background and widgets too; `invert` then inverts back */
     uint16_t frame_ms;
     const uint8_t *image; /* inside the decoded blob; NULL unless the effect is the image */
     struct panim_place widgets[PANIM_COUNT];

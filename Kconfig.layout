@@ -11,6 +11,14 @@ if ZMK_PANIM_LAYOUT
 config ZMK_PANIM_HIDE_EFFECT
     bool "Show widgets only"
 
+config ZMK_PANIM_INVERT_SCREEN
+    bool "Invert the whole screen"
+    help
+      Swaps black and white on the whole display: the background, the
+      widgets and the animation. For example for dark graphics on a light
+      nice!view, like ZMK's stock screen. ZMK_PANIM_INVERT inverts only the
+      animation rectangle and combines with this option.
+
 config ZMK_PANIM_LEFT
     int "Animation left edge"
     default 0
