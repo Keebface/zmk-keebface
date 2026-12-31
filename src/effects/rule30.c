@@ -2,35 +2,40 @@
  * SPDX-License-Identifier: MIT */
 #include "panim.h"
 
-static uint32_t rows[PANIM_H];
+/* Keep the history bit-packed, including on screens wider than a machine word. */
+#define ROW_BYTES ((PANIM_CAPACITY(PANIM_W) + 7) / 8)
+static uint8_t rows[PANIM_CAPACITY(PANIM_H)][ROW_BYTES];
 static int head;
 
-static uint32_t step(uint32_t s) {
-    /* wrap-around neighbors on a PANIM_W-cell ring */
-    uint32_t mask = (PANIM_W >= 32) ? 0xffffffffu : ((1u << PANIM_W) - 1);
-    uint32_t l = ((s << 1) | (s >> (PANIM_W - 1))) & mask;
-    uint32_t r = ((s >> 1) | (s << (PANIM_W - 1))) & mask;
-    return (l ^ (s | r)) & mask; /* rule 30 */
+static int cell(const uint8_t *row, int x) {
+    return (row[x / 8] >> (x % 8)) & 1;
+}
+
+static void step(uint8_t *out, const uint8_t *in) {
+    int left = cell(in, PANIM_W - 1), mid = cell(in, 0);
+    for (int x = 0; x < PANIM_W; x++) {
+        int right = cell(in, (x + 1) % PANIM_W);
+        if (x % 8 == 0) out[x / 8] = 0;
+        out[x / 8] |= (left ^ (mid | right)) << (x % 8);
+        left = mid;
+        mid = right;
+    }
 }
 
 void panim_effect_init(void) {
-    rows[0] = 1u << (PANIM_W / 2);
-    for (int y = 1; y < PANIM_H; y++) {
-        rows[y] = step(rows[y - 1]);
-    }
+    for (int i = 0; i < ROW_BYTES; i++) rows[0][i] = 0;
+    rows[0][PANIM_W / 16] = 1 << ((PANIM_W / 2) % 8);
+    for (int y = 1; y < PANIM_H; y++) step(rows[y], rows[y - 1]);
     head = 0;
 }
 
 void panim_effect_render(struct panim_fb *fb, uint32_t frame) {
-    uint32_t newest = rows[(head + PANIM_H - 1) % PANIM_H];
-    rows[head] = step(newest);
+    step(rows[head], rows[(head + PANIM_H - 1) % PANIM_H]);
     head = (head + 1) % PANIM_H;
     for (int y = 0; y < PANIM_H; y++) {
-        uint32_t row = rows[(head + y) % PANIM_H];
+        const uint8_t *row = rows[(head + y) % PANIM_H];
         for (int x = 0; x < PANIM_W; x++) {
-            if (row & (1u << x)) {
-                panim_px(fb, x, y);
-            }
+            if (cell(row, x)) panim_px(fb, x, y);
         }
     }
 }

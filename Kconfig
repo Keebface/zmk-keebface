@@ -44,7 +44,96 @@ config ZMK_PANIM_EFFECT_ROTOZOOM
 config ZMK_PANIM_EFFECT_RAIN
     bool "Rain on a window"
 
+config ZMK_PANIM_EFFECT_HELIX
+    bool "Double helix (rotating strands with connecting rungs)"
+
+config ZMK_PANIM_EFFECT_PENDULUM
+    bool "Pendulum (phase-shifted pendulum wave)"
+
+config ZMK_PANIM_EFFECT_SPRING
+    bool "Spring (compression wave down a coil)"
+
+config ZMK_PANIM_EFFECT_CHLADNI
+    bool "Chladni (standing-wave nodal patterns)"
+
+config ZMK_PANIM_EFFECT_WAVEFRONTS
+    bool "Wavefronts (expanding rings from two moving sources)"
+
+config ZMK_PANIM_EFFECT_TREFOIL
+    bool "Trefoil (spinning knot with hidden crossings)"
+
+config ZMK_PANIM_EFFECT_SATURN
+    bool "Saturn (tilted globe with rings and an orbiting moon)"
+
+config ZMK_PANIM_EFFECT_TUNNEL
+    bool "Tunnel (twisting octagonal gates)"
+
+config ZMK_PANIM_EFFECT_RIDGELINE
+    bool "Ridgeline (scrolling terrain and perspective grid)"
+
+config ZMK_PANIM_EFFECT_GYROSCOPE
+    bool "Gyroscope (independently rotating gimbal rings)"
+
+config ZMK_PANIM_EFFECT_SUNFLOWER
+    bool "Sunflower (golden-angle seed spiral)"
+
+config ZMK_PANIM_EFFECT_WINDTREE
+    bool "Wind tree (swaying fractal branches and falling leaves)"
+
+config ZMK_PANIM_EFFECT_KOCH
+    bool "Koch snow (drifting snowflake fractals)"
+
+config ZMK_PANIM_EFFECT_DRAGON
+    bool "Dragon fold (folding paper dragon curve)"
+
+config ZMK_PANIM_EFFECT_HILBERT
+    bool "Hilbert (tracers following a space-filling curve)"
+
+config ZMK_PANIM_EFFECT_VORTEX
+    bool "Vortex (rotating logarithmic spiral)"
+
+config ZMK_PANIM_EFFECT_MOIRE
+    bool "Moiré (interference between two circular gratings)"
+
+config ZMK_PANIM_EFFECT_VORONOI
+    bool "Voronoi (moving cells and seed points)"
+
+config ZMK_PANIM_EFFECT_TRUCHET
+    bool "Truchet (scrolling quarter-circle tiles)"
+
+config ZMK_PANIM_EFFECT_KALEIDOSCOPE
+    bool "Kaleidoscope (eightfold mirrored waves)"
+
+config ZMK_PANIM_EFFECT_MOON
+    bool "Moon phase (lunar phases above rippling water)"
+
+config ZMK_PANIM_EFFECT_HOURGLASS
+    bool "Hourglass (draining and flipping hourglass)"
+
+config ZMK_PANIM_EFFECT_FOUNTAIN
+    bool "Fountain (parabolic water jets)"
+
+config ZMK_PANIM_EFFECT_SHOAL
+    bool "Shoal (swimming fish and rising bubbles)"
+
+config ZMK_PANIM_EFFECT_GALTON
+    bool "Galton board (balls bouncing down a triangular pegboard)"
+
+config ZMK_PANIM_EFFECT_IMAGE
+    bool "Still image (1-bit bitmap from ZMK_PANIM_IMAGE_DATA)"
+
 endchoice
+
+config ZMK_PANIM_IMAGE_DATA
+    string "Still image bits as hex"
+    depends on ZMK_PANIM_EFFECT_IMAGE
+    default ""
+    help
+      WIDTH x HEIGHT bits, row-major from the top-left in portrait
+      orientation, most significant bit of each byte first, rows not
+      padded, the final byte zero-padded; written as lowercase hex, two
+      characters per byte. A set bit is a lit pixel. Missing or invalid
+      characters count as unlit. 68x160 needs 2720 characters.
 
 config ZMK_PANIM_WIDTH
     int "Animation width in portrait pixels"
@@ -94,5 +183,7 @@ config ZMK_PANIM_STANDALONE
       animation. Requires CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y and
       must not be combined with another module that provides the custom
       status screen (e.g. zmk-nice-oled).
+
+rsource "Kconfig.layout"
 
 endif # ZMK_PANIM

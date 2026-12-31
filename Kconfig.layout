@@ -1,0 +1,125 @@
+menuconfig ZMK_PANIM_LAYOUT
+    bool "Compose status widgets and animation on one portrait screen"
+    depends on ZMK_PANIM_STANDALONE && ZMK_DISPLAY_STATUS_SCREEN_CUSTOM
+    select ZMK_WPM if !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+    help
+      Use the full display canvas. Coordinates start at the top left in
+      portrait orientation. Set a widget's X to -1 to omit it.
+
+if ZMK_PANIM_LAYOUT
+
+config ZMK_PANIM_HIDE_EFFECT
+    bool "Show widgets only"
+
+config ZMK_PANIM_LEFT
+    int "Animation left edge"
+    default 0
+
+config ZMK_PANIM_TOP
+    int "Animation top edge"
+    default 0
+
+config ZMK_PANIM_BATTERY_X
+    int "Battery X"
+    default -1
+
+config ZMK_PANIM_BATTERY_Y
+    int "Battery Y"
+    default 0
+
+choice ZMK_PANIM_BATTERY_STYLE
+    prompt "Battery style"
+    default ZMK_PANIM_BATTERY_STYLE_PERCENT
+
+config ZMK_PANIM_BATTERY_STYLE_PERCENT
+    bool "Icon with percentage (30x10)"
+
+config ZMK_PANIM_BATTERY_STYLE_ICON
+    bool "Icon only (16x10)"
+
+endchoice
+
+config ZMK_PANIM_LINK_X
+    int "Bluetooth X"
+    default -1
+
+config ZMK_PANIM_LINK_Y
+    int "Bluetooth Y"
+    default 0
+
+config ZMK_PANIM_LAYER_X
+    int "Layer X"
+    default -1
+
+config ZMK_PANIM_LAYER_Y
+    int "Layer Y"
+    default 0
+
+choice ZMK_PANIM_LAYER_STYLE
+    prompt "Layer style"
+    default ZMK_PANIM_LAYER_STYLE_NUMBER
+
+config ZMK_PANIM_LAYER_STYLE_NUMBER
+    bool "Layer number (30x12)"
+
+config ZMK_PANIM_LAYER_STYLE_DOTS
+    bool "One dot per layer, up to 10 (29x11)"
+
+config ZMK_PANIM_LAYER_STYLE_NAME
+    bool "Layer name from the keymap (30x12)"
+    help
+      Shows the active layer's display-name in an uppercase pixel font:
+      up to four characters large, otherwise up to seven small. Falls
+      back to the layer number when the layer has no name.
+
+endchoice
+
+config ZMK_PANIM_PROFILE_X
+    int "BT profile X"
+    default -1
+
+config ZMK_PANIM_PROFILE_Y
+    int "BT profile Y"
+    default 0
+
+config ZMK_PANIM_WPM_X
+    int "Typing speed X"
+    default -1
+
+config ZMK_PANIM_WPM_Y
+    int "Typing speed Y"
+    default 0
+
+config ZMK_PANIM_GRAPH_X
+    int "WPM graph X"
+    default -1
+
+config ZMK_PANIM_GRAPH_Y
+    int "WPM graph Y"
+    default 0
+
+config ZMK_PANIM_MODS_X
+    int "Modifiers X"
+    default -1
+
+config ZMK_PANIM_MODS_Y
+    int "Modifiers Y"
+    default 0
+
+config ZMK_PANIM_PUP_X
+    int "Pixel pup X"
+    default -1
+
+config ZMK_PANIM_PUP_Y
+    int "Pixel pup Y"
+    default 0
+
+config ZMK_PANIM_CAT_X
+    int "Drum cat X"
+    default -1
+
+config ZMK_PANIM_CAT_Y
+    int "Drum cat Y"
+    default 0
+
+endif # ZMK_PANIM_LAYOUT

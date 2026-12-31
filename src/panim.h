@@ -14,19 +14,41 @@
  */
 #pragma once
 
-#include <lvgl.h>
 #include <stdint.h>
+
+#ifdef PANIM_WEB
+#define PANIM_MAX 400
+extern int panim_width, panim_height;
+#define PANIM_W panim_width
+#define PANIM_H panim_height
+#define PANIM_CAPACITY(n) PANIM_MAX
+struct panim_fb;
+#else
+#include <lvgl.h>
+#if LVGL_VERSION_MAJOR < 9
+#error "zmk-peripheral-animations needs ZMK main (Zephyr 4.1, LVGL 9); ZMK v0.3 is not supported"
+#endif
+#define PANIM_CAPACITY(n) (n)
+
+/* One byte per pixel in LV_COLOR_FORMAT_L8, the format ZMK's own nice!view widgets draw in;
+ * LVGL reduces it to the 1-bit display. */
+typedef uint8_t panim_pixel_t;
+#define PANIM_BLACK ((panim_pixel_t)0x00)
+#define PANIM_WHITE ((panim_pixel_t)0xFF)
 
 #define PANIM_W CONFIG_ZMK_PANIM_WIDTH
 #define PANIM_H CONFIG_ZMK_PANIM_HEIGHT
 
 struct panim_fb {
-    lv_color_t *buf; /* landscape buffer, PANIM_H wide x PANIM_W tall */
+    panim_pixel_t *buf; /* landscape buffer, PANIM_H wide x PANIM_W tall */
 };
 
-/* Framework API (implemented in panim.c) */
 lv_obj_t *panim_create(lv_obj_t *parent);
+#endif
+
+void panim_seed(uint32_t seed);
 void panim_px(struct panim_fb *fb, int x, int y);
+void panim_clear_px(struct panim_fb *fb, int x, int y);
 void panim_line(struct panim_fb *fb, int x0, int y0, int x1, int y1);
 int8_t panim_sin(uint8_t angle); /* 256-step sine, amplitude 127 */
 uint32_t panim_rand(void);       /* xorshift32 */

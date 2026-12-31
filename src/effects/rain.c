@@ -7,14 +7,14 @@
 #define SILL (PANIM_H - 3)
 
 static struct {
-    uint8_t x;
+    uint16_t x;
     int16_t y;
     uint8_t speed;
     uint8_t len;
 } drops[DROPS];
 
 static struct {
-    uint8_t x;
+    uint16_t x;
     uint8_t age; /* 0 = inactive */
 } splashes[SPLASHES];
 
