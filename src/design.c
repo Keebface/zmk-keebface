@@ -23,7 +23,9 @@ int panim_widget_size(int id, int style, uint8_t *width, uint8_t *height) {
 
 enum panim_design_error panim_design_decode(const uint8_t *blob, size_t len, int screen_w,
                                             int screen_h, struct panim_design *out) {
-    if (len < 1 || blob[0] != PANIM_DESIGN_VERSION) return PANIM_DESIGN_VERSION_UNKNOWN;
+    if (len < 1 || blob[0] < PANIM_DESIGN_VERSION_OLDEST || blob[0] > PANIM_DESIGN_VERSION) {
+        return PANIM_DESIGN_VERSION_UNKNOWN;
+    }
     if (len < PANIM_DESIGN_HEADER) return PANIM_DESIGN_TRUNCATED;
     if (blob[1] & ~7) return PANIM_DESIGN_BAD_FLAGS;
 

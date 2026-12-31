@@ -21,6 +21,10 @@
 #include "widgets.h"
 
 #define PANIM_DESIGN_VERSION 3
+/* Version 2 has the same layout without the whole-screen flag, so a design stored by older
+ * firmware survives an update. Raise the version only when old blobs can no longer be read:
+ * a new flag bit does not need it, because unknown bits are rejected anyway. */
+#define PANIM_DESIGN_VERSION_OLDEST 2
 #define PANIM_EFFECT_NONE 0xFF
 #define PANIM_DESIGN_HEADER 10
 /* Largest blob for a screen of the given size. */

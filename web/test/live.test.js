@@ -163,7 +163,9 @@ describe('firmware decoder on invalid blobs', () => {
   const broken = change => { const blob = valid(); change(blob); return decode(blob).error }
 
   it('rejects an empty blob', () => assert.equal(decode(new Uint8Array()).error, errors.version))
-  it('rejects another version', () => assert.equal(broken(b => { b[0] = DESIGN_VERSION + 1 }), errors.version))
+  it('rejects a newer version', () => assert.equal(broken(b => { b[0] = DESIGN_VERSION + 1 }), errors.version))
+  it('rejects a version older than the oldest it can read', () => assert.equal(broken(b => { b[0] = 1 }), errors.version))
+  it('reads a design stored by firmware of the previous version', () => assert.equal(broken(b => { b[0] = 2 }), 0))
   it('rejects a blob shorter than the header', () => assert.equal(decode(valid().subarray(0, 9)).error, errors.truncated))
   it('rejects unknown flag bits', () => assert.equal(broken(b => { b[1] = 8 }), errors.flags))
   it('rejects an effect id past the last effect', () =>
@@ -229,7 +231,13 @@ describe('decodeDesign', () => {
   })
 
   it('rejects an empty blob', () => assert.throws(() => read(new Uint8Array()), /does not understand/))
-  it('rejects another design version', () => assert.throws(broken(b => { b[0]++ }), /does not understand/))
+  it('rejects a newer design version', () => assert.throws(broken(b => { b[0]++ }), /does not understand/))
+  it('rejects a design version older than the oldest it can read', () => assert.throws(broken(b => { b[0] = 1 }), /does not understand/))
+  it('reads a design of the previous version from the keyboard', () => {
+    const old = blob()
+    old[0] = 2
+    assert.deepEqual(read(old), read(blob()))
+  })
   it('rejects an animation it does not know', () => assert.throws(broken(b => { b[2] = 99 }), /does not understand/))
   it('rejects a widget it does not know', () => assert.throws(broken(b => { b[10] = 99 }), /does not understand/))
   it('rejects a style it does not know', () => assert.throws(broken(b => { b[13] = 9 }), /does not understand/))

@@ -3,6 +3,8 @@
 
 export const WIRE_VERSION = 2
 export const DESIGN_VERSION = 3
+/** The oldest blob version with the same layout; a keyboard may still hold one in flash. */
+export const OLDEST_DESIGN_VERSION = 2
 export const NO_EFFECT = 0xff
 export const REPLY = 0x80
 export const GAP_MS = 1000
@@ -62,7 +64,7 @@ export function encodeDesign(side, widgets, effectIds) {
  */
 export function decodeDesign(blob, widgets, effectIds) {
   const fail = () => { throw Error('The keyboard sent a design that this editor does not understand') }
-  if (blob.length < 10 || blob[0] !== DESIGN_VERSION) fail()
+  if (blob.length < 10 || blob[0] < OLDEST_DESIGN_VERSION || blob[0] > DESIGN_VERSION) fail()
   const count = blob[9], items = []
   let end = 10 + 4 * count
   if (blob[2] !== NO_EFFECT) {
