@@ -1,6 +1,6 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {exporter} from '../export.js'
+import {exporter, forkOverrides} from '../export.js'
 import {editorModel} from '../model.js'
 import * as fx from './fixtures.js'
 
@@ -555,5 +555,137 @@ describe('keyboards that share a ZMK shield', () => {
     const doc = fx.design({build:fx.build({keyboard:'lily58'})})
 
     assert.ok(Object.keys(files(doc)).includes('config/lily58_left.conf'))
+  })
+})
+
+describe('live mode', () => {
+  const overlay = [
+    '/ { chosen { panim,live-uart = &panim_live_uart; }; };',
+    '&zephyr_udc0 {',
+    '    panim_live_uart: panim_live_uart {',
+    '        compatible = "zephyr,cdc-acm-uart";',
+    '    };',
+    '};',
+  ].join('\n') + '\n'
+  const live = (overrides = {}, build = {}) => fx.design({build:fx.build({live:true, ...build}), ...overrides})
+  const overlays = doc => Object.keys(files(doc)).filter(p => p.endsWith('.overlay'))
+
+  it('is left out of both halves, the files and the README when off', () => {
+    const out = files(fx.design())
+
+    assert.equal(Object.values(out).some(text => /PANIM_LIVE|panim,live-uart|Live editing/.test(text)), false)
+    assert.deepEqual(overlays(fx.design()), [])
+  })
+
+  it('is enabled on a left central half only', () => {
+    assert.equal(left(live()).at(-1), 'CONFIG_ZMK_PANIM_LIVE=y')
+    assert.equal(right(live()).includes('CONFIG_ZMK_PANIM_LIVE=y'), false)
+  })
+
+  it('is enabled on a right central half only, after its central role', () => {
+    const doc = live({central:1})
+
+    assert.deepEqual(right(doc).slice(-3),
+      ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y', 'CONFIG_ZMK_KEYBOARD_NAME="Corne"', 'CONFIG_ZMK_PANIM_LIVE=y'])
+    assert.equal(left(doc).includes('CONFIG_ZMK_PANIM_LIVE=y'), false)
+  })
+
+  it('writes the USB serial overlay for a left central half only', () => {
+    assert.deepEqual(overlays(live()), ['config/corne_left.overlay'])
+    assert.equal(files(live())['config/corne_left.overlay'], overlay)
+  })
+
+  it('writes the USB serial overlay for a right central half only', () => {
+    const doc = live({central:1})
+
+    assert.deepEqual(overlays(doc), ['config/corne_right.overlay'])
+    assert.equal(files(doc)['config/corne_right.overlay'], overlay)
+  })
+
+  it('names the overlay after the shield of a keyboard that shares one', () => {
+    const doc = live({}, {keyboard:'corne5'})
+
+    assert.deepEqual(overlays(doc), ['config/corne_left.overlay'])
+    assert.ok(lines(files(doc)['config/corne_left.conf']).includes('CONFIG_ZMK_PANIM_LIVE=y'))
+  })
+
+  it('is explained in the README: central half, overlay file, browser and flash cost', () => {
+    const readme = files(live({central:1}))['README.md']
+
+    assert.ok(readme.includes('\n## Live editing over USB (experimental)\n'))
+    assert.ok(readme.includes('The right half is the central half'))
+    assert.ok(readme.includes('`config/corne_right.overlay`'))
+    assert.ok(readme.includes('The other half is not live.'))
+    assert.ok(readme.includes('Chrome or Edge'))
+    assert.ok(readme.includes('roughly 32 KB of flash'))
+  })
+
+  it('names the left half and its overlay in the README when the left half is central', () => {
+    const readme = files(live())['README.md']
+
+    assert.ok(readme.includes('The left half is the central half'))
+    assert.ok(readme.includes('`config/corne_left.overlay`'))
+  })
+
+  it('comes before the checklist in the README', () => {
+    const readme = files(live({}, {keymap:'own'}))['README.md']
+
+    assert.ok(readme.indexOf('## Live editing over USB') < readme.indexOf('## Check before building'))
+    assert.ok(readme.endsWith('- Copy your own corne.keymap into the config folder before building.\n'))
+  })
+
+  it('survives saving and opening a design', () => {
+    const saved = JSON.parse(files(live())['design.json'])
+
+    assert.equal(editorModel(fx.widgets(), fx.effects(), fx.hardware()).validate(saved).build.live, true)
+  })
+})
+
+describe('Miryoku options next to a fork', () => {
+  const fork = {repo:'someone/my_miryoku', revision:'v1'}
+
+  it('are none when every option is at its default', () => {
+    assert.deepEqual(forkOverrides(miryokuBuild({}, {fork})), [])
+  })
+
+  it('are none without a fork', () => {
+    assert.deepEqual(forkOverrides(miryokuBuild({alphas:'QWERTY'})), [])
+  })
+
+  it('are none when Miryoku is not the keymap, whatever is stored', () => {
+    assert.deepEqual(forkOverrides(miryokuBuild({alphas:'QWERTY'}, {fork, keymap:'default'})), [])
+  })
+
+  it('are the labels of the changed options, in dialog order', () => {
+    assert.deepEqual(forkOverrides(miryokuBuild({layers:'Flip', alphas:'QWERTY'}, {fork})),
+      ['Base layer alphas', 'Layer thumbs'])
+  })
+
+  it('warn that one changed option may have no effect', () => {
+    const doc = fx.design({build:miryokuBuild({nav:'vi'}, {fork})})
+
+    assert.equal(warnings(doc).at(-1), 'The Miryoku fork someone/my_miryoku can set its own options in custom_config.h. ' +
+      'Your choice for Navigation may then have no effect: check the fork, or set this option back to default.')
+  })
+
+  it('warn about several changed options together', () => {
+    const doc = fx.design({build:miryokuBuild({nav:'vi', clipboard:'Mac'}, {fork})})
+
+    assert.ok(warnings(doc).at(-1).includes(
+      'Your choice for Navigation, Clipboard keys may then have no effect: check the fork, or set these options back to default.'))
+  })
+
+  it('do not warn for a fork with every option at its default', () => {
+    assert.equal(warnings(fx.design({build:miryokuBuild({}, {fork})})).some(w => w.includes('custom_config.h')), false)
+  })
+
+  it('do not warn for upstream Miryoku with changed options', () => {
+    assert.deepEqual(warnings(fx.design({build:miryokuBuild({alphas:'QWERTY'})})), [])
+  })
+
+  it('reach the README checklist, escaped', () => {
+    const readme = files(fx.design({build:miryokuBuild({nav:'vi'}, {fork})}))['README.md']
+
+    assert.ok(readme.includes('- The Miryoku fork someone/my\\_miryoku can set its own options in custom\\_config.h. Your choice for Navigation'))
   })
 })

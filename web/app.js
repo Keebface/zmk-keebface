@@ -689,6 +689,9 @@ $('export').onclick=()=>{
         <p class="note">Leave the repository empty for upstream Miryoku.</p></div>
       <div class="stack" id="remote-group">${field('remote-repo','Repository','owner/zmk-config')}${field('remote-revision','Revision','main')}${field('remote-path','Keymap path','')}</div>
       <p class="warn" id="pending" hidden></p>
+      <h3>Live mode</h3>
+      <label class="line">Live editing over USB (experimental)<input id="live" type="checkbox"></label>
+      <p class="note">Adds live mode to the central half: about 32 KB of flash, used from Chrome or Edge.</p>
     </div><div>
       <div class="line"><h3>Files</h3><button type="button" id="copy">${icon('copy')}Copy</button></div>
       <div class="files" id="files"></div>
@@ -747,11 +750,13 @@ $('export').onclick=()=>{
     preview()
   }
   $('keymap').onchange=()=>{keymap=$('keymap').value;apply()}
+  $('live').checked=build().live
+  $('live').onchange=()=>{change(()=>build().live=$('live').checked);preview()}
   for (const id of Object.keys(inputs)) $(id).oninput=apply
   function preview() {
     const kb=build().keyboard, out=files(doc)
     $('remote-path').placeholder='config/'+kb+'.keymap'
-    const order=['_left.conf','_right.conf','.conf','.keymap'].map(e=>'config/'+kb+e)
+    const order=['_left.conf','_right.conf','.conf','.keymap','_left.overlay','_right.overlay'].map(e=>'config/'+kb+e)
       .concat('build.yaml','config/west.yml','.github/workflows/build.yml','README.md','design.json')
     const paths=[...new Set([...order,...Object.keys(out)])].filter(p=>p in out)
     const generic=p=>p.replace('config/'+kb,'config/@')
