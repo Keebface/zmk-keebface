@@ -1,8 +1,8 @@
 /* A display design as data: what the live mode draws, and the format it travels and is stored in.
  * No Zephyr dependencies, so the web tests run the same decoder.
  *
- * Blob, version 1 (all coordinates in portrait pixels):
- *   0     version (1)
+ * Blob, version 2 (all coordinates in portrait pixels):
+ *   0     version (2)
  *   1     flags: bit 0 invert the animation, bit 1 rotate the animation 180 degrees
  *   2     effect id (position in PANIM_EFFECTS), or 0xFF for no animation
  *   3..6  animation x, y, width, height
@@ -19,7 +19,7 @@
 #include "effects.h"
 #include "widgets.h"
 
-#define PANIM_DESIGN_VERSION 1
+#define PANIM_DESIGN_VERSION 2
 #define PANIM_EFFECT_NONE 0xFF
 #define PANIM_DESIGN_HEADER 10
 /* Largest blob for a screen of the given size. */
@@ -64,3 +64,7 @@ int panim_widget_size(int id, int style, uint8_t *width, uint8_t *height);
  * Returns PANIM_DESIGN_OK or the first error; `out` is undefined after an error. */
 enum panim_design_error panim_design_decode(const uint8_t *blob, size_t len, int screen_w,
                                             int screen_h, struct panim_design *out);
+
+/* Writes `design` as a blob of at most PANIM_DESIGN_MAX bytes and returns its size, or 0 for
+ * an image design without image data (a still image built in through Kconfig). */
+size_t panim_design_encode(const struct panim_design *design, uint8_t *out);

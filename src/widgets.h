@@ -8,8 +8,8 @@
     X(BATTERY, "Battery", 30, 10, 0, PANIM_BATTERY_STYLES)   \
     X(LINK, "Bluetooth", 12, 14, 0, PANIM_NO_STYLES)         \
     X(LAYER, "Layer", 30, 12, 1, PANIM_LAYER_STYLES)         \
-    X(PROFILE, "BT profile", 27, 7, 1, PANIM_NO_STYLES)      \
-    X(WPM, "Typing speed", 30, 18, 1, PANIM_NO_STYLES)       \
+    X(PROFILE, "BT profile", 14, 12, 1, PANIM_PROFILE_STYLES) \
+    X(WPM, "Typing speed", 32, 10, 1, PANIM_NO_STYLES)       \
     X(GRAPH, "WPM graph", 32, 16, 1, PANIM_NO_STYLES)        \
     X(MODS, "Modifiers", 31, 9, 1, PANIM_NO_STYLES)          \
     X(PUP, "Pixel pup", 30, 24, 1, PANIM_NO_STYLES)          \
@@ -25,6 +25,9 @@
     S(LAYER, 0, NUMBER, "Number", 30, 12)                    \
     S(LAYER, 1, DOTS, "Dots", 29, 11)                        \
     S(LAYER, 2, NAME, "Name", 30, 12)
+#define PANIM_PROFILE_STYLES(S)                              \
+    S(PROFILE, 0, NUMBER, "Number", 14, 12)                  \
+    S(PROFILE, 1, DOTS, "Dots", 27, 7)
 
 /* Layers shown by the dots style; the name style shows at most this many characters. */
 #define PANIM_MAX_DOTS 10
@@ -35,7 +38,9 @@ enum panim_widget { PANIM_WIDGETS(WIDGET_ENUM) PANIM_COUNT };
 #undef WIDGET_ENUM
 
 #define STYLE_ENUM(widget, index, id, label, w, h) PANIM_##widget##_STYLE_##id = index,
-enum panim_style { PANIM_BATTERY_STYLES(STYLE_ENUM) PANIM_LAYER_STYLES(STYLE_ENUM) };
+enum panim_style {
+    PANIM_BATTERY_STYLES(STYLE_ENUM) PANIM_LAYER_STYLES(STYLE_ENUM) PANIM_PROFILE_STYLES(STYLE_ENUM)
+};
 #undef STYLE_ENUM
 
 /* One bit per pixel, bit x of row y. The next call reuses the buffer.

@@ -162,8 +162,20 @@ describe('validate', () => {
 
   it('rejects an item narrower than 8 px', () => invalid(fx.design({left:[fx.animation({w:7})]})))
 
-  it('rejects a widget whose size differs from its definition', () =>
-    invalid(fx.design({left:[{key:'link', x:0, y:0, w:21, h:10}]})))
+  it('takes the size of a widget from its definition, not from the file', () => {
+    const doc = fx.design({left:[{key:'link', x:0, y:0, w:21, h:99}]})
+
+    assert.deepEqual(model().validate(doc).sides[0].items, [{key:'link', x:0, y:0, w:20, h:10}])
+  })
+
+  it('moves a widget that no longer fits back inside the display', () => {
+    const doc = fx.design({left:[{key:'link', x:68, y:160, w:4, h:4}]})
+
+    assert.deepEqual(model().validate(doc).sides[0].items, [{key:'link', x:48, y:150, w:20, h:10}])
+  })
+
+  it('rejects a widget placed outside the display', () =>
+    invalid(fx.design({left:[{key:'link', x:69, y:0, w:20, h:10}]})))
 
   it('rejects a style on a widget without styles', () => invalid(fx.design({left:[fx.link({style:'percent'})]})))
 
@@ -173,16 +185,19 @@ describe('validate', () => {
     assert.deepEqual(model().validate(doc).sides[0].items, [fx.battery({style:'icon', w:16})])
   })
 
-  it('rejects a styled widget without a style', () => {
+  it('gives a styled widget without a style its default style', () => {
     const {style, ...battery} = fx.battery()
 
-    invalid(fx.design({left:[battery]}))
+    assert.deepEqual(model().validate(fx.design({left:[battery]})).sides[0].items, [fx.battery()])
   })
 
   it('rejects an unknown style', () => invalid(fx.design({left:[fx.battery({style:'bar'})]})))
 
-  it('rejects a styled widget whose size differs from its style', () =>
-    invalid(fx.design({left:[fx.battery({style:'icon'})]})))
+  it('takes the size of a styled widget from its style', () => {
+    const doc = fx.design({left:[fx.battery({style:'icon'})]})
+
+    assert.deepEqual(model().validate(doc).sides[0].items, [fx.battery({style:'icon', w:16})])
+  })
 
   it('rejects an animation lower than 8 px', () => invalid(fx.design({left:[fx.animation({h:7})]})))
 

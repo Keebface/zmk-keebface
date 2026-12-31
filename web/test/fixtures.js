@@ -12,7 +12,7 @@ export const widgets = () => ({
   mods: {id:5, name:'Modifiers', w:28, h:16, central:true},
 })
 
-export const effects = () => ({helix:'Helix', saturn:'Saturn', rain:'Rain'})
+export const effects = () => ({helix:'Helix', saturn:'Saturn', moon:'Moon'})
 
 export const hardware = () => ({
   zmk: '0123456789abcdef0123456789abcdef01234567',

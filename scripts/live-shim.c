@@ -35,6 +35,13 @@ int decode(int len, int screen_w, int screen_h) {
     return 0;
 }
 
+/* Decodes input()[0..len) and writes it again into frame_bytes(); returns the size, 0 on error. */
+int reencode(int len, int screen_w, int screen_h) {
+    struct panim_design d;
+    if (panim_design_decode(input_bytes, len, screen_w, screen_h, &d)) return 0;
+    return panim_design_encode(&d, framed);
+}
+
 void wire_reset(int capacity) {
     wire = (struct panim_wire){.payload = payload, .capacity = capacity};
 }

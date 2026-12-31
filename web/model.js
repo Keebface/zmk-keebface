@@ -85,15 +85,17 @@ export function editorModel(widgets, effects, hardware) {
           (Object.hasOwn(widgets,key) || Object.hasOwn(effects,key) || key === IMAGE))
         const widget = widgets[key]
         const slot = widget ? key : 'animation'
-        check(!seen.has(slot) && integer(width,8,w) && integer(height,1,h) &&
-          integer(x,0,w-width) && integer(y,0,h-height))
+        check(!seen.has(slot))
         seen.add(slot)
         if (widget) {
-          // A styled widget names one of its styles; an unstyled one has no style field.
-          const size = widget.styles ? widget.styles.find(s => s.id === style) : style === undefined && widget
-          check(size && width === size.w && height === size.h)
-          return widget.styles ? {key,x,y,w:width,h:height,style} : {key,x,y,w:width,h:height}
+          // A widget's size follows from its style, not from the file: a design saved before a
+          // widget changed size or gained styles still opens, moved back inside the display.
+          const size = widget.styles ? widget.styles.find(s => s.id === (style ?? widget.styles[0].id)) : style === undefined && widget
+          check(size && size.w <= w && size.h <= h && integer(x,0,w) && integer(y,0,h))
+          const place = {key, x:Math.min(x,w-size.w), y:Math.min(y,h-size.h), w:size.w, h:size.h}
+          return widget.styles ? {...place, style:size.id} : place
         }
+        check(integer(width,8,w) && integer(height,1,h) && integer(x,0,w-width) && integer(y,0,h-height))
         check(height >= 8 && integer(ms,40,1000) && typeof flip === 'boolean' && typeof invert === 'boolean')
         const animation = {key,x,y,w:width,h:height,ms,flip,invert}
         if (key !== IMAGE) return animation

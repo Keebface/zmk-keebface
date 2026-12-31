@@ -8,12 +8,10 @@ const load = name => JSON.parse(readFileSync(new URL(`../${name}`, import.meta.u
 const groups = load('groups.json')
 const stills = load('stills.json')
 
-// The 35 effect keys (web/wasm/effects.json is build output, so the list is fixed here).
-const EFFECTS = ['chladni', 'cube', 'dragon', 'fountain', 'galton', 'gyroscope', 'helix', 'hilbert',
-  'hourglass', 'kaleidoscope', 'koch', 'lissajous', 'matrix', 'metaballs', 'moire', 'moon',
-  'pendulum', 'plasma', 'rain', 'ridgeline', 'rotozoom', 'rule30', 'saturn', 'shoal', 'sierpinski',
-  'spring', 'starfield', 'sunflower', 'trefoil', 'truchet', 'tunnel', 'voronoi', 'vortex',
-  'wavefronts', 'windtree']
+// The 25 effect keys (web/wasm/effects.json is build output, so the list is fixed here).
+const EFFECTS = ['chladni', 'cube', 'gyroscope', 'helix', 'hilbert', 'kaleidoscope', 'koch', 'lissajous',
+  'matrix', 'metaballs', 'moire', 'moon', 'pendulum', 'plasma', 'ridgeline', 'rotozoom', 'saturn',
+  'shoal', 'starfield', 'trefoil', 'truchet', 'tunnel', 'voronoi', 'vortex', 'wavefronts']
 const SIZES = Object.values(presets).map(([w, h]) => [`${w}x${h}`, w, h])
 
 describe('groups.json', () => {

@@ -35,7 +35,7 @@ ids = re.findall(r"^ +X\(\w+, (\w+)\)", Path("src/effects.h").read_text(), re.M)
 assert sorted(ids) == sorted([*effects, "image"]), "src/effects.h must list every file in src/effects"
 (out / "live.json").write_text(json.dumps({"effects": {name: i for i, name in enumerate(ids)}}, indent=2))
 compile_module("live", ["scripts/live-shim.c", "src/design.c", "src/wire.c"],
-               ["input", "output", "frame_bytes", "wire_payload", "effect_count", "widget_count",
+               ["input", "output", "frame_bytes", "wire_payload", "effect_count", "widget_count", "reencode",
                 "decode", "wire_reset", "wire_feed", "wire_type", "wire_length", "wire_frame", "crc"],
                Path("web/test"))
 compile_module("widgets", ["src/widgets.c"], ["widget", "style", "label", "layers"])

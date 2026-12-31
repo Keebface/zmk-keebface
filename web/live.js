@@ -1,12 +1,12 @@
 // Live link to a keyboard running the module's live mode: the design travels as a small binary
 // blob in checksummed frames over USB serial. The firmware side is src/design.c and src/wire.c.
 
-export const WIRE_VERSION = 1
-export const DESIGN_VERSION = 1
+export const WIRE_VERSION = 2
+export const DESIGN_VERSION = 2
 export const NO_EFFECT = 0xff
 export const REPLY = 0x80
 export const GAP_MS = 1000
-export const request = {hello:1, set:2, save:3, reset:4}
+export const request = {hello:1, set:2, save:3, reset:4, get:5}
 /** ZMK's USB vendor and product id, to offer only keyboards in the browser's port list. */
 export const usbFilter = {usbVendorId:0x1d50, usbProductId:0x615e}
 
@@ -26,7 +26,7 @@ export function crc16(bytes, crc = 0xffff) {
 }
 
 /**
- * Encodes one display of a design (a validated side from model.js) as a version 1 blob.
+ * Encodes one display of a design (a validated side from model.js) as a blob.
  * `widgets` is wasm/widgets.json; `effectIds` maps effect keys (and 'image') to firmware ids.
  */
 export function encodeDesign(side, widgets, effectIds) {
@@ -52,6 +52,37 @@ export function encodeDesign(side, widgets, effectIds) {
   })
   blob.set(image, 10 + 4 * placed.length)
   return blob
+}
+
+/**
+ * Decodes a blob read from the keyboard into the items of a side: the reverse of encodeDesign().
+ * The keyboard is outside this page, so pass the result through the model's validate().
+ */
+export function decodeDesign(blob, widgets, effectIds) {
+  const fail = () => { throw Error('The keyboard sent a design that this editor does not understand') }
+  if (blob.length < 10 || blob[0] !== DESIGN_VERSION) fail()
+  const count = blob[9], items = []
+  let end = 10 + 4 * count
+  if (blob[2] !== NO_EFFECT) {
+    const key = Object.keys(effectIds).find(k => effectIds[k] === blob[2]) ?? fail()
+    const item = {key, x:blob[3], y:blob[4], w:blob[5], h:blob[6], ms:blob[7] | blob[8] << 8,
+      flip:!!(blob[1] & 2), invert:!!(blob[1] & 1)}
+    if (key === 'image') {
+      const start = end
+      end += Math.ceil(item.w * item.h / 8)
+      item.bits = Array.from(blob.subarray(start, end), byte => byte.toString(16).padStart(2, '0')).join('')
+    }
+    items.push(item)
+  }
+  if (blob.length !== end) fail()
+  for (let n = 0; n < count; n++) {
+    const [id, x, y, index] = blob.subarray(10 + 4 * n)
+    const [key, widget] = Object.entries(widgets).find(([, w]) => w.id === id) ?? fail()
+    const style = widget.styles ? widget.styles[index] ?? fail() : index === 0 ? null : fail()
+    const size = style ?? widget
+    items.push(style ? {key, x, y, w:size.w, h:size.h, style:style.id} : {key, x, y, w:size.w, h:size.h})
+  }
+  return items
 }
 
 /** Wraps a payload in a frame: 'PA', type, length, payload, CRC. */
@@ -150,6 +181,8 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
     save: () => checked(request.save).then(() => {}),
     /** Forgets the stored design and shows the one built into the firmware. */
     reset: () => checked(request.reset).then(() => {}),
+    /** The blob of the design that the keyboard shows. */
+    get: () => checked(request.get).then(reply => reply.subarray(1)),
   }
 }
 

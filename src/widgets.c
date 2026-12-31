@@ -9,6 +9,7 @@ PANIM_WIDGETS(WIDGET_SIZE)
                    #widget " size must equal its default style");
 PANIM_BATTERY_STYLES(DEFAULT_SIZE)
 PANIM_LAYER_STYLES(DEFAULT_SIZE)
+PANIM_PROFILE_STYLES(DEFAULT_SIZE)
 
 static uint32_t rows[24];
 static uint8_t history[16];
@@ -23,10 +24,14 @@ static void rect(int x, int y, int w, int h) {
     for (int i = y; i < y + h; i++) rows[i] |= ((1u << w) - 1) << x;
 }
 
-static void glyph(int x, int y, uint16_t bits, int scale) {
+static void stretched(int x, int y, uint16_t bits, int wide, int tall) {
     for (int i = 0; i < 15; i++) {
-        if (bits & (1 << (14 - i))) rect(x + i % 3 * scale, y + i / 3 * scale, scale, scale);
+        if (bits & (1 << (14 - i))) rect(x + i % 3 * wide, y + i / 3 * tall, wide, tall);
     }
+}
+
+static void glyph(int x, int y, uint16_t bits, int scale) {
+    stretched(x, y, bits, scale, scale);
 }
 
 static void number(int value, int y, int scale, int right) {
@@ -53,12 +58,12 @@ static uint16_t character(char c) {
     return mark ? mark_glyphs[mark - marks] : 0;
 }
 
-/* Up to four characters at double size, otherwise up to seven at single size. */
+/* Always ten pixels tall: up to four characters at double width, otherwise up to seven narrow. */
 static void text(const char *label) {
     int length = strlen(label);
-    int scale = length <= 4 ? 2 : 1;
+    int wide = length <= 4 ? 2 : 1;
     if (length > 7) length = 7;
-    for (int i = 0; i < length; i++) glyph(i * 4 * scale, scale == 2 ? 1 : 4, character(label[i]), scale);
+    for (int i = 0; i < length; i++) stretched(i * 4 * wide, 1, character(label[i]), wide, 2);
 }
 
 /* 5 x 5 round dots, two rows of five; the active layer's dot is filled. */
@@ -163,14 +168,26 @@ const uint32_t *widget_draw(int id, int style, int value, uint32_t ms, const cha
         rect(9, 9, 3, 2);
         break;
     case PANIM_PROFILE:
-        for (int i = 0; i < 5; i++) rect(i * 6, value == i ? 0 : 2, 3, value == i ? 7 : 3);
+        if (style == PANIM_PROFILE_STYLE_DOTS) {
+            for (int i = 0; i < 5; i++) rect(i * 6, value == i ? 0 : 2, 3, value == i ? 7 : 3);
+            break;
+        }
+        glyph(0, 1, 065644, 2); /* P and the profile, counted from 1 */
+        glyph(8, 1, digits[(value + 1) % 10], 2);
         break;
-    case PANIM_WPM:
-        number(value, 0, 2, 26);
-        glyph(7, 13, 055575, 1);
-        glyph(13, 13, 075744, 1);
-        glyph(19, 13, 057755, 1);
+    case PANIM_WPM: {
+        /* Up to three digits, one pixel apart, then "WPM" on their baseline. */
+        int right = 21;
+        do {
+            right -= 7;
+            glyph(right, 0, digits[value % 10], 2);
+            value /= 10;
+        } while (value > 0);
+        glyph(21, 5, 055575, 1);
+        glyph(25, 5, 075744, 1);
+        glyph(29, 5, 057755, 1);
         break;
+    }
     case PANIM_GRAPH:
         if (ms - last_sample >= 500) {
             memmove(history, history + 1, sizeof(history) - 1);

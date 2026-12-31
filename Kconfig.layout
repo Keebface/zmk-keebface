@@ -69,7 +69,7 @@ config ZMK_PANIM_LAYER_STYLE_NAME
     bool "Layer name from the keymap (30x12)"
     help
       Shows the active layer's display-name in an uppercase pixel font:
-      up to four characters large, otherwise up to seven small. Falls
+      up to four characters wide, otherwise up to seven narrow. Falls
       back to the layer number when the layer has no name.
 
 endchoice
@@ -81,6 +81,18 @@ config ZMK_PANIM_PROFILE_X
 config ZMK_PANIM_PROFILE_Y
     int "BT profile Y"
     default 0
+
+choice ZMK_PANIM_PROFILE_STYLE
+    prompt "BT profile style"
+    default ZMK_PANIM_PROFILE_STYLE_NUMBER
+
+config ZMK_PANIM_PROFILE_STYLE_NUMBER
+    bool "P and the profile number (14x12)"
+
+config ZMK_PANIM_PROFILE_STYLE_DOTS
+    bool "One bar per profile (27x7)"
+
+endchoice
 
 config ZMK_PANIM_WPM_X
     int "Typing speed X"

@@ -17,12 +17,6 @@ choice ZMK_PANIM_EFFECT
 config ZMK_PANIM_EFFECT_PLASMA
     bool "Plasma (sine interference bands)"
 
-config ZMK_PANIM_EFFECT_RULE30
-    bool "Rule 30 cellular automaton waterfall"
-
-config ZMK_PANIM_EFFECT_SIERPINSKI
-    bool "Sierpinski triangle infinite zoom"
-
 config ZMK_PANIM_EFFECT_LISSAJOUS
     bool "Lissajous curve weave"
 
@@ -41,17 +35,11 @@ config ZMK_PANIM_EFFECT_CUBE
 config ZMK_PANIM_EFFECT_ROTOZOOM
     bool "Rotozoomer checkerboard"
 
-config ZMK_PANIM_EFFECT_RAIN
-    bool "Rain on a window"
-
 config ZMK_PANIM_EFFECT_HELIX
     bool "Double helix (rotating strands with connecting rungs)"
 
 config ZMK_PANIM_EFFECT_PENDULUM
     bool "Pendulum (phase-shifted pendulum wave)"
-
-config ZMK_PANIM_EFFECT_SPRING
-    bool "Spring (compression wave down a coil)"
 
 config ZMK_PANIM_EFFECT_CHLADNI
     bool "Chladni (standing-wave nodal patterns)"
@@ -74,17 +62,8 @@ config ZMK_PANIM_EFFECT_RIDGELINE
 config ZMK_PANIM_EFFECT_GYROSCOPE
     bool "Gyroscope (independently rotating gimbal rings)"
 
-config ZMK_PANIM_EFFECT_SUNFLOWER
-    bool "Sunflower (golden-angle seed spiral)"
-
-config ZMK_PANIM_EFFECT_WINDTREE
-    bool "Wind tree (swaying fractal branches and falling leaves)"
-
 config ZMK_PANIM_EFFECT_KOCH
     bool "Koch snow (drifting snowflake fractals)"
-
-config ZMK_PANIM_EFFECT_DRAGON
-    bool "Dragon fold (folding paper dragon curve)"
 
 config ZMK_PANIM_EFFECT_HILBERT
     bool "Hilbert (tracers following a space-filling curve)"
@@ -107,17 +86,8 @@ config ZMK_PANIM_EFFECT_KALEIDOSCOPE
 config ZMK_PANIM_EFFECT_MOON
     bool "Moon phase (lunar phases above rippling water)"
 
-config ZMK_PANIM_EFFECT_HOURGLASS
-    bool "Hourglass (draining and flipping hourglass)"
-
-config ZMK_PANIM_EFFECT_FOUNTAIN
-    bool "Fountain (parabolic water jets)"
-
 config ZMK_PANIM_EFFECT_SHOAL
     bool "Shoal (swimming fish and rising bubbles)"
-
-config ZMK_PANIM_EFFECT_GALTON
-    bool "Galton board (balls bouncing down a triangular pegboard)"
 
 config ZMK_PANIM_EFFECT_IMAGE
     bool "Still image (1-bit bitmap from ZMK_PANIM_IMAGE_DATA)"

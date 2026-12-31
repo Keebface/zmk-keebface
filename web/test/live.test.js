@@ -1,7 +1,7 @@
 import {describe, it, before} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {crc16, encodeDesign, frame, frameParser, link, mismatch, pusher, request, GAP_MS, REPLY,
+import {DESIGN_VERSION, decodeDesign, crc16, encodeDesign, frame, frameParser, link, mismatch, pusher, request, GAP_MS, REPLY,
   NO_EFFECT, WIRE_VERSION} from '../live.js'
 
 // The firmware's own decoder and framing (src/design.c, src/wire.c), built by scripts/build-web.py.
@@ -22,14 +22,14 @@ const widgets = () => ({
   battery: {id:0, w:30, h:10, styles:[{id:'percent', w:30, h:10}, {id:'icon', w:16, h:10}]},
   link: {id:1, w:12, h:14},
   layer: {id:2, w:30, h:12, styles:[{id:'number', w:30, h:12}, {id:'dots', w:29, h:11}, {id:'name', w:30, h:12}]},
-  profile: {id:3, w:27, h:7},
-  wpm: {id:4, w:30, h:18},
+  profile: {id:3, w:14, h:12, styles:[{id:'number', w:14, h:12}, {id:'dots', w:27, h:7}]},
+  wpm: {id:4, w:32, h:10},
   graph: {id:5, w:32, h:16},
   mods: {id:6, w:31, h:9},
   pup: {id:7, w:30, h:24},
   cat: {id:8, w:30, h:24},
 })
-const effectIds = () => ({plasma:0, helix:10, image:35})
+const effectIds = () => ({plasma:0, helix:7, image:25})
 const helix = (over = {}) => ({key:'helix', x:6, y:25, w:56, h:70, ms:125, flip:false, invert:false, ...over})
 const widget = (key, x, y, style) => {
   const info = widgets()[key]
@@ -54,7 +54,7 @@ function decode(blob, w = 68, h = 160) {
 describe('encodeDesign', () => {
   it('writes the animation rectangle, frame time and options into the header', () => {
     const blob = encodeDesign(view([helix({invert:true, ms:300})]), widgets(), effectIds())
-    assert.deepEqual([...blob], [1, 1, 10, 6, 25, 56, 70, 300 & 0xff, 300 >> 8, 0])
+    assert.deepEqual([...blob], [DESIGN_VERSION, 1, 7, 6, 25, 56, 70, 300 & 0xff, 300 >> 8, 0])
   })
 
   it('sets the flip bit separately from the invert bit', () => {
@@ -97,17 +97,17 @@ describe('encodeDesign', () => {
 
 describe('firmware decoder on encoded designs', () => {
   it('reads back the animation and every widget of a full design', () => {
-    const side = view([helix(), widget('graph', 4, 106), widget('wpm', 36, 105), widget('layer', 3, 139, 'dots'),
+    const side = view([helix(), widget('graph', 4, 106), widget('wpm', 36, 115), widget('layer', 3, 139, 'dots'),
       widget('mods', 35, 145), widget('battery', 33, 4, 'icon'), widget('link', 5, 2)])
     const got = decode(encodeDesign(side, widgets(), effectIds()))
     assert.equal(got.error, 0)
     assert.deepEqual({effect:got.effect, x:got.x, y:got.y, w:got.w, h:got.h, invert:got.invert, flip:got.flip, ms:got.ms},
-      {effect:10, x:6, y:25, w:56, h:70, invert:0, flip:0, ms:125})
+      {effect:7, x:6, y:25, w:56, h:70, invert:0, flip:0, ms:125})
     assert.deepEqual(got.places, {
       battery: {x:33, y:4, w:16, h:10, style:1},
       link: {x:5, y:2, w:12, h:14, style:0},
       layer: {x:3, y:139, w:29, h:11, style:1},
-      wpm: {x:36, y:105, w:30, h:18, style:0},
+      wpm: {x:36, y:115, w:32, h:10, style:0},
       graph: {x:4, y:106, w:32, h:16, style:0},
       mods: {x:35, y:145, w:31, h:9, style:0},
     })
@@ -131,7 +131,7 @@ describe('firmware decoder on encoded designs', () => {
   it('points at the image bytes behind the widgets', () => {
     const image = {key:'image', x:2, y:3, w:9, h:8, ms:125, flip:false, invert:false, bits:'ff'.repeat(8) + '00'}
     const got = decode(encodeDesign(view([image, widget('link', 5, 20)]), widgets(), effectIds()))
-    assert.deepEqual([got.error, got.effect, got.image], [0, 35, 14])
+    assert.deepEqual([got.error, got.effect, got.image], [0, 25, 14])
   })
 
   it('accepts a display with widgets only', () => {
@@ -150,7 +150,7 @@ describe('firmware decoder on invalid blobs', () => {
   const broken = change => { const blob = valid(); change(blob); return decode(blob).error }
 
   it('rejects an empty blob', () => assert.equal(decode(new Uint8Array()).error, errors.version))
-  it('rejects another version', () => assert.equal(broken(b => { b[0] = 2 }), errors.version))
+  it('rejects another version', () => assert.equal(broken(b => { b[0] = DESIGN_VERSION + 1 }), errors.version))
   it('rejects a blob shorter than the header', () => assert.equal(decode(valid().subarray(0, 9)).error, errors.truncated))
   it('rejects unknown flag bits', () => assert.equal(broken(b => { b[1] = 4 }), errors.flags))
   it('rejects an effect id past the last effect', () =>
@@ -179,7 +179,7 @@ describe('firmware decoder on invalid blobs', () => {
   it('rejects trailing bytes', () => assert.equal(decode(new Uint8Array([...valid(), 0])).error, errors.length))
   it('rejects a widget count that does not match the length', () =>
     assert.equal(broken(b => { b[9] = 0 }), errors.length))
-  it('rejects an image without its pixels', () => assert.equal(broken(b => { b[2] = 35 }), errors.length))
+  it('rejects an image without its pixels', () => assert.equal(broken(b => { b[2] = 25 }), errors.length))
   it('rejects set padding bits in the last image byte', () => {
     const image = {key:'image', x:0, y:0, w:9, h:9, ms:125, flip:false, invert:false, bits:'00'.repeat(10) + '01'}
     assert.equal(decode(encodeDesign(view([image]), widgets(), effectIds())).error, errors.image)
@@ -187,7 +187,62 @@ describe('firmware decoder on invalid blobs', () => {
   it('rejects a design made for a larger display', () =>
     assert.equal(decode(valid(), 32, 128).error, errors.rectangle))
   it('ignores the rectangle and frame time when there is no animation', () =>
-    assert.equal(decode(new Uint8Array([1, 0, NO_EFFECT, 200, 200, 0, 0, 0, 0, 0])).error, 0))
+    assert.equal(decode(new Uint8Array([DESIGN_VERSION, 0, NO_EFFECT, 200, 200, 0, 0, 0, 0, 0])).error, 0))
+})
+
+describe('decodeDesign', () => {
+  const full = () => view([helix({invert:true, flip:true, ms:300}), widget('battery', 33, 4, 'icon'), widget('link', 5, 2),
+    widget('layer', 3, 139, 'name'), widget('profile', 40, 20, 'dots'), widget('wpm', 36, 115)])
+  const read = blob => decodeDesign(blob, widgets(), effectIds())
+  const blob = () => encodeDesign(full(), widgets(), effectIds())
+  const broken = change => { const bytes = blob(); change(bytes); return () => read(bytes) }
+
+  it('returns the items that encodeDesign was given', () => assert.deepEqual(read(blob()), full().items))
+
+  it('returns an image with its pixels', () => {
+    const image = {key:'image', x:2, y:3, w:9, h:9, ms:125, flip:false, invert:false, bits:'0f'.repeat(10) + '80'}
+    const side = view([image, widget('link', 5, 20)])
+    assert.deepEqual(read(encodeDesign(side, widgets(), effectIds())), side.items)
+  })
+
+  it('returns only widgets when the keyboard shows no animation', () => {
+    const side = view([widget('pup', 2, 4)])
+    assert.deepEqual(read(encodeDesign(side, widgets(), effectIds())), side.items)
+  })
+
+  it('rejects an empty blob', () => assert.throws(() => read(new Uint8Array()), /does not understand/))
+  it('rejects another design version', () => assert.throws(broken(b => { b[0]++ }), /does not understand/))
+  it('rejects an animation it does not know', () => assert.throws(broken(b => { b[2] = 99 }), /does not understand/))
+  it('rejects a widget it does not know', () => assert.throws(broken(b => { b[10] = 99 }), /does not understand/))
+  it('rejects a style it does not know', () => assert.throws(broken(b => { b[13] = 9 }), /does not understand/))
+  it('rejects a style on a widget without styles', () => assert.throws(broken(b => { b[17] = 1 }), /does not understand/))
+  it('rejects a blob with bytes missing', () => assert.throws(() => read(blob().subarray(0, 20)), /does not understand/))
+  it('rejects a blob with extra bytes', () => assert.throws(() => read(Uint8Array.from([...blob(), 0])), /does not understand/))
+})
+
+describe('firmware encoder', () => {
+  const again = blob => {
+    new Uint8Array(firmware.memory.buffer, firmware.input(), blob.length).set(blob)
+    const size = firmware.reencode(blob.length, 68, 160)
+    return [...new Uint8Array(firmware.memory.buffer, firmware.frame_bytes(), size)]
+  }
+
+  it('writes a decoded design back as the same bytes', () => {
+    const blob = encodeDesign(view([helix({invert:true, ms:300}), widget('battery', 33, 4, 'icon'), widget('link', 5, 2),
+      widget('profile', 40, 20, 'dots'), widget('wpm', 36, 115)]), widgets(), effectIds())
+    assert.deepEqual(again(blob), [...blob])
+  })
+
+  it('writes the image pixels after the widgets', () => {
+    const image = {key:'image', x:2, y:3, w:9, h:9, ms:125, flip:true, invert:false, bits:'0f'.repeat(10) + '80'}
+    const blob = encodeDesign(view([image, widget('link', 5, 20)]), widgets(), effectIds())
+    assert.deepEqual(again(blob), [...blob])
+  })
+
+  it('writes a design without animation', () => {
+    const blob = encodeDesign(view([widget('pup', 2, 4)]), widgets(), effectIds())
+    assert.deepEqual(again(blob), [...blob])
+  })
 })
 
 describe('crc16', () => {
@@ -316,7 +371,7 @@ describe('editor frame parser limits', () => {
  * A keyboard for link(): answers frames like src/live.c, using the firmware's parser and decoder.
  * `silent` makes it ignore requests; `failStore` makes save and reset fail.
  */
-function keyboard({w = 68, h = 160, silent = false, failStore = false} = {}) {
+function keyboard({w = 68, h = 160, silent = false, failStore = false, shown = null} = {}) {
   const sets = []
   const transport = {
     sent: [],
@@ -333,6 +388,7 @@ function keyboard({w = 68, h = 160, silent = false, failStore = false} = {}) {
           if (!error) sets.push(payload)
         }
         if (type === request.save || type === request.reset) answer = [failStore ? 3 : 0]
+        if (type === request.get) answer = shown ? [0, ...shown] : [3]
         transport.onData(frame(type | REPLY, answer))
       }
     },
@@ -370,6 +426,16 @@ describe('link', () => {
   it('explains why the keyboard rejected a design', async () => {
     const {transport} = keyboard({w:32, h:128})
     await assert.rejects(link(transport).set(blob()), /rejected the design: animation outside the display/)
+  })
+
+  it('reads the design that the keyboard shows', async () => {
+    const {transport} = keyboard({shown:blob()})
+    assert.deepEqual([...await link(transport).get()], [...blob()])
+  })
+
+  it('rejects get when the keyboard cannot report its design', async () => {
+    const {transport} = keyboard()
+    await assert.rejects(link(transport).get())
   })
 
   it('resolves save and reset when the keyboard stores them', async () => {
@@ -438,7 +504,7 @@ describe('mismatch', () => {
   const hello = (over = {}) => ({version:WIRE_VERSION, w:68, h:160, effects:36, widgets:9, ...over})
 
   it('is empty when firmware and design agree', () => assert.equal(mismatch(hello(), view([]), 36, 9), ''))
-  it('reports another wire version', () => assert.match(mismatch(hello({version:2}), view([]), 36, 9), /different versions/))
+  it('reports another wire version', () => assert.match(mismatch(hello({version:WIRE_VERSION + 1}), view([]), 36, 9), /different versions/))
   it('reports another number of effects', () => assert.match(mismatch(hello({effects:35}), view([]), 36, 9), /different versions/))
   it('reports another number of widgets', () => assert.match(mismatch(hello({widgets:8}), view([]), 36, 9), /different versions/))
   it('reports another display width', () => assert.match(mismatch(hello({w:32}), view([]), 36, 9), /32 × 160.*68 × 160/))

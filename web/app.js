@@ -8,7 +8,7 @@ import {typingMeter,counts,modifierBits} from './typing.js'
 import {resize} from './image.js'
 import {halfModel,halfSvg,keyForCode} from './keyboard.js'
 import {drawBits,uploadDialog,drawDialog} from './paint.js'
-import {encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
+import {decodeDesign,encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
 
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
@@ -349,6 +349,7 @@ function mark() {
   }
 }
 
+let fieldMove=null
 function inspect() {
   const i=current()
   const fx=i&&!widgets[key], img=key===IMAGE, styles=widgets[key]?.styles
@@ -375,11 +376,24 @@ function inspect() {
     // Names come from generated JSON: set as text, never parsed as HTML.
     $('prop-title').textContent=title(key)
     $('remove').onclick=remove
-    for (const p of 'xywh') $('field-'+p).onchange=e=>change(()=>{
-      const k='xw'.includes(p)?'w':'h'
-      const other={x:'w',w:'x',y:'h',h:'y'}[p]
-      i[p]=clamp(Number(e.target.value),'wh'.includes(p)?8:0,side()[k]-i[other])
-    })
+    for (const p of 'xywh') {
+      const field=$('field-'+p)
+      field.onfocus=()=>field.select()
+      // A change redraws the inspector, which would drop the keyboard focus: Enter keeps it in
+      // the field and Tab moves it on, so X, Y, W and H can be typed in one go.
+      field.onkeydown=e=>{ fieldMove=e.key==='Tab'?(e.shiftKey?-1:1):e.key==='Enter'?0:null }
+      field.onchange=e=>{
+        const controls=()=>[...$('props').querySelectorAll('input:not(:disabled),select,button')]
+        const at=controls().indexOf(field), move=fieldMove
+        fieldMove=null
+        change(()=>{
+          const k='xw'.includes(p)?'w':'h'
+          const other={x:'w',w:'x',y:'h',h:'y'}[p]
+          i[p]=clamp(Number(e.target.value),'wh'.includes(p)?8:0,side()[k]-i[other])
+        })
+        if (move!==null) setTimeout(()=>controls()[at+move]?.focus())
+      }
+    }
     for (const btn of all('[data-align]')) btn.onclick=()=>change(()=>{
       const j=Number(btn.dataset.align), k=j<3?'w':'h'
       i[j<3?'x':'y']=Math.round((side()[k]-i[k])*(j%3)/2)
@@ -602,7 +616,7 @@ $('sim').onclick=()=>{
 $('help').onclick=()=>dialog('ZMK Display Designer',`
   <p>Pick your keyboard with the button at the top left. Select Left or Right, then click a library tile or drag it to the display. Each side has one animation slot for an animation or an image. Choosing another effect keeps its bounds.</p>
   <p>Images: pick one from the gallery, upload a picture (converted to 1 bit in your browser) or draw your own. Edit image in the inspector opens the pixel editor.</p>
-  <p>Drag any item. Drag the corners of an animation to resize it. Items snap to the display and to each other; hold Alt while dragging, or switch off the magnet, to place freely. Select covered items in Layers. Widgets draw over the animation in the order shown. Battery and Layer have styles in the inspector.</p>
+  <p>Drag any item. Drag the corners of an animation to resize it. Items snap to the display and to each other; hold Alt while dragging, or switch off the magnet, to place freely. Select covered items in Layers. Widgets draw over the animation in the order shown. Battery, Layer and BT profile have styles in the inspector.</p>
   <p>Arrows move one pixel, Shift moves five. Delete removes. Space pauses. Use ⌘/Ctrl Z to undo and Shift Z with the same modifier to redo. While you are typing, Space and Backspace count as typing instead.</p>
   <p>Typing on the page drives the WPM and Modifiers widgets live; the readout below the displays says live or simulated. The keyboard button shows both halves at real size, with the keys you press lit.</p>
   <p>Use the display buttons for resolution and roles. Sync labels mark simulated central data unavailable on a peripheral. Save design downloads the design as JSON. Export firmware picks keyboard, controller and keymap and downloads a zmk-config folder that GitHub Actions builds into .uf2 files.</p>
@@ -873,7 +887,7 @@ async function connect() {
   if (!navigator.serial) return toast('Live push needs Web Serial: use Chrome or Edge on a computer.')
   let port
   try { port=await navigator.serial.requestPort({filters:[usbFilter]}) } catch { return }
-  let transport
+  let transport, loaded=false
   try {
     await port.open({baudRate:115200})
     transport=serialTransport(port,()=>unplugged('The keyboard was unplugged.'))
@@ -881,6 +895,14 @@ async function connect() {
     const hello=await connection.hello()
     const problem=mismatch(hello,doc.sides[doc.central],Object.keys(effectIds).length,Object.keys(widgets).length)
     if (problem) throw Error(problem)
+    // Start from what the keyboard shows, so that connecting does not replace it.
+    try {
+      const shown=structuredClone(doc)
+      shown.sides[doc.central].items=decodeDesign(await connection.get(),widgets,effectIds)
+      const items=validate(shown).sides[doc.central].items
+      change(()=>{ doc.sides[doc.central].items=items })
+      loaded=true
+    } catch {}
     keyboard={transport,connection,hello,push:pusher(connection.set,error=>unplugged(error.message))}
   } catch (error) {
     if (transport) transport.close(); else port.close().catch(()=>{})
@@ -890,7 +912,9 @@ async function connect() {
   $('connect').setAttribute('aria-pressed',true)
   $('connect').querySelector('span').textContent='Disconnect'
   $('keep').hidden=false
-  toast('Connected: the '+names[doc.central].toLowerCase()+' display follows the editor.')
+  const which=names[doc.central].toLowerCase()
+  toast(loaded ? 'Connected: loaded the '+which+' display from the keyboard. It now follows the editor.'
+    : 'Connected, but the keyboard design could not be read: the '+which+' display now follows the editor.')
   pushDesign()
 }
 $('connect').onclick=connect

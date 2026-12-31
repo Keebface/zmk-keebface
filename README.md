@@ -7,7 +7,7 @@
 # zmk-peripheral-animations
 
 Procedural animations for ZMK split-keyboard peripheral displays, **computed
-live on the MCU**. Choose one of 35 effects at build time. Only the selected
+live on the MCU**. Choose one of 25 effects at build time. Only the selected
 effect is linked into the firmware. The GIFs in this repository are previews.
 
 Effects render in portrait coordinates (the way you look at a vertically
@@ -157,18 +157,14 @@ and rebuild the peripheral. There is no runtime selector.
 | Effect | Config | Character |
 |--------|--------|-----------|
 | Plasma | `ZMK_PANIM_EFFECT_PLASMA` (default) | flowing sine interference bands |
-| Rule 30 | `ZMK_PANIM_EFFECT_RULE30` | cellular-automaton waterfall, never repeats |
-| Sierpinski zoom | `ZMK_PANIM_EFFECT_SIERPINSKI` | infinite self-similar dive |
 | Lissajous | `ZMK_PANIM_EFFECT_LISSAJOUS` | 3:2 curve weave |
 | Metaballs | `ZMK_PANIM_EFFECT_METABALLS` | blobs orbiting, fusing, splitting |
 | Starfield | `ZMK_PANIM_EFFECT_STARFIELD` | three parallax layers, never repeats |
 | Matrix rain | `ZMK_PANIM_EFFECT_MATRIX` | glyph streams, never repeats |
 | Wireframe cube | `ZMK_PANIM_EFFECT_CUBE` | true 3D spin |
 | Rotozoomer | `ZMK_PANIM_EFFECT_ROTOZOOM` | rotating pulsing checkerboard |
-| Rain | `ZMK_PANIM_EFFECT_RAIN` | streaks and splash rings, never repeats |
 | [Double helix](docs/previews/helix.gif) | `ZMK_PANIM_EFFECT_HELIX` | rotating strands with connecting rungs |
 | [Pendulum](docs/previews/pendulum.gif) | `ZMK_PANIM_EFFECT_PENDULUM` | phase-shifted pendulum wave |
-| [Spring](docs/previews/spring.gif) | `ZMK_PANIM_EFFECT_SPRING` | compression wave down a coil |
 | [Chladni](docs/previews/chladni.gif) | `ZMK_PANIM_EFFECT_CHLADNI` | standing-wave nodal patterns |
 | [Wavefronts](docs/previews/wavefronts.gif) | `ZMK_PANIM_EFFECT_WAVEFRONTS` | expanding rings from two moving sources |
 | [Trefoil](docs/previews/trefoil.gif) | `ZMK_PANIM_EFFECT_TREFOIL` | spinning knot with hidden crossings |
@@ -176,10 +172,7 @@ and rebuild the peripheral. There is no runtime selector.
 | [Tunnel](docs/previews/tunnel.gif) | `ZMK_PANIM_EFFECT_TUNNEL` | twisting octagonal gates |
 | [Ridgeline](docs/previews/ridgeline.gif) | `ZMK_PANIM_EFFECT_RIDGELINE` | scrolling terrain and perspective grid |
 | [Gyroscope](docs/previews/gyroscope.gif) | `ZMK_PANIM_EFFECT_GYROSCOPE` | independently rotating gimbal rings |
-| [Sunflower](docs/previews/sunflower.gif) | `ZMK_PANIM_EFFECT_SUNFLOWER` | golden-angle seed spiral |
-| [Wind tree](docs/previews/windtree.gif) | `ZMK_PANIM_EFFECT_WINDTREE` | swaying fractal branches and falling leaves |
 | [Koch snow](docs/previews/koch.gif) | `ZMK_PANIM_EFFECT_KOCH` | drifting snowflake fractals |
-| [Dragon fold](docs/previews/dragon.gif) | `ZMK_PANIM_EFFECT_DRAGON` | folding paper dragon curve |
 | [Hilbert](docs/previews/hilbert.gif) | `ZMK_PANIM_EFFECT_HILBERT` | tracers following a space-filling curve |
 | [Vortex](docs/previews/vortex.gif) | `ZMK_PANIM_EFFECT_VORTEX` | rotating logarithmic spiral |
 | [Moiré](docs/previews/moire.gif) | `ZMK_PANIM_EFFECT_MOIRE` | interference between two circular gratings |
@@ -187,15 +180,11 @@ and rebuild the peripheral. There is no runtime selector.
 | [Truchet](docs/previews/truchet.gif) | `ZMK_PANIM_EFFECT_TRUCHET` | scrolling quarter-circle tiles |
 | [Kaleidoscope](docs/previews/kaleidoscope.gif) | `ZMK_PANIM_EFFECT_KALEIDOSCOPE` | eightfold mirrored waves |
 | [Moon phase](docs/previews/moon.gif) | `ZMK_PANIM_EFFECT_MOON` | lunar phases above rippling water |
-| [Hourglass](docs/previews/hourglass.gif) | `ZMK_PANIM_EFFECT_HOURGLASS` | draining and flipping hourglass |
-| [Fountain](docs/previews/fountain.gif) | `ZMK_PANIM_EFFECT_FOUNTAIN` | parabolic water jets |
 | [Shoal](docs/previews/shoal.gif) | `ZMK_PANIM_EFFECT_SHOAL` | swimming fish and rising bubbles |
-| [Galton board](docs/previews/galton.gif) | `ZMK_PANIM_EFFECT_GALTON` | balls bouncing down a triangular pegboard |
 
 The [previews](docs/previews) show the default 30 × 80 animation area enlarged
-4×. The 25 effects from Double helix through Galton board loop every 80 frames
-(10 seconds at the default 8 fps). Fountain and Galton board randomize their
-paths at startup.
+4×. The 18 effects from Double helix through Shoal loop every 80 frames
+(10 seconds at the default 8 fps).
 
 ## Installation
 

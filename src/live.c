@@ -52,13 +52,44 @@ static void offer(const uint8_t *blob, uint16_t len) {
     atomic_set(&has_pending, 1);
 }
 
-/* Flash writes are slow, so they run on the system work queue like ZMK's own settings. */
+/* Flash writes and large replies are slow, so they run on the system work queue. */
 static void store(struct k_work *work);
 static K_WORK_DEFINE(store_work, store);
 static atomic_t store_type;
 
+/* Answers GET with the design on screen. The USB serial driver drops bytes once its buffer
+ * (1 KB by default) is full, so a large blob leaves in steps. */
+static void report(void) {
+    static uint8_t body[1 + BLOB_MAX], out[sizeof(body) + PANIM_WIRE_OVERHEAD];
+    size_t len;
+    k_mutex_lock(&shown_lock, K_FOREVER);
+    if (shown_len) {
+        memcpy(body + 1, shown, shown_len);
+        len = shown_len;
+    } else {
+        struct panim_design built_in;
+        panim_default_design(&built_in);
+        len = panim_design_encode(&built_in, body + 1);
+    }
+    k_mutex_unlock(&shown_lock);
+    if (!len) {
+        reply_status(PANIM_WIRE_GET, PANIM_WIRE_FAILED);
+        return;
+    }
+    body[0] = PANIM_WIRE_OK;
+    size_t size = panim_wire_frame(PANIM_WIRE_GET | PANIM_WIRE_REPLY, body, len + 1, out);
+    for (size_t i = 0; i < size; i++) {
+        uart_poll_out(uart, out[i]);
+        if (i % 32 == 31) k_msleep(1);
+    }
+}
+
 static void store(struct k_work *work) {
     uint8_t type = atomic_get(&store_type);
+    if (type == PANIM_WIRE_GET) {
+        report();
+        return;
+    }
     int err = -ENOTSUP;
 #if IS_ENABLED(CONFIG_SETTINGS)
     if (type == PANIM_WIRE_RESET) {
@@ -96,6 +127,7 @@ static void handle(void) {
     case PANIM_WIRE_RESET:
         offer(NULL, 0);
         __fallthrough;
+    case PANIM_WIRE_GET:
     case PANIM_WIRE_SAVE:
         atomic_set(&store_type, wire.type);
         k_work_submit(&store_work);

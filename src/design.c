@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: MIT */
 #include "design.h"
+#include <string.h>
 
 int panim_widget_size(int id, int style, uint8_t *width, uint8_t *height) {
 #define STYLED(widget, index, sid, label, w, h)                                           \
@@ -74,4 +75,27 @@ enum panim_design_error panim_design_decode(const uint8_t *blob, size_t len, int
         if (out->image[image - 1] & ((1 << spare) - 1)) return PANIM_DESIGN_BAD_IMAGE;
     }
     return PANIM_DESIGN_OK;
+}
+
+size_t panim_design_encode(const struct panim_design *d, uint8_t *out) {
+    size_t image = 0;
+    if (d->effect == PANIM_EFFECT_IMAGE) {
+        if (!d->image) return 0;
+        image = ((size_t)d->w * d->h + 7) / 8;
+    }
+    const uint8_t head[PANIM_DESIGN_HEADER] = {
+        PANIM_DESIGN_VERSION, d->invert | d->flip << 1, d->effect, d->x, d->y, d->w, d->h,
+        d->frame_ms & 0xFF,   d->frame_ms >> 8};
+    memcpy(out, head, sizeof(head));
+    uint8_t *next = out + sizeof(head);
+    for (int id = 0; id < PANIM_COUNT; id++) {
+        const struct panim_place *place = &d->widgets[id];
+        if (place->x < 0) continue;
+        const uint8_t entry[] = {id, place->x, place->y, place->style};
+        memcpy(next, entry, sizeof(entry));
+        next += sizeof(entry);
+        out[9]++;
+    }
+    if (image) memcpy(next, d->image, image);
+    return next + image - out;
 }

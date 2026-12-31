@@ -9,7 +9,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define PANIM_WIRE_VERSION 1
+#define PANIM_WIRE_VERSION 2
 #define PANIM_WIRE_OVERHEAD 7
 #define PANIM_WIRE_REPLY 0x80
 /* A frame interrupted for this long is abandoned, so a broken sender cannot stall the link. */
@@ -20,6 +20,7 @@ enum panim_wire_type {
     PANIM_WIRE_SET = 2,   /* payload: design blob, shown at once but not stored */
     PANIM_WIRE_SAVE = 3,  /* store the shown design so it survives a restart */
     PANIM_WIRE_RESET = 4, /* forget the stored design and show the firmware's built-in one */
+    PANIM_WIRE_GET = 5,   /* reply: status, then the blob of the design on screen */
 };
 
 enum panim_wire_status {
