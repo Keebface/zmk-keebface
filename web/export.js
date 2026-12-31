@@ -1,0 +1,219 @@
+// Turns a design into ZMK configuration: .conf lines per half and a complete zmk-config folder.
+import {displayName} from './model.js'
+
+const alphas = ['AZERTY','BEAKL15','Colemak','ColemakDHK','Dvorak','Halmak','QWERTY','QWERTZ','Workman']
+export const miryokuOptions = {
+  alphas: {label:'Base layer alphas', fallback:'Colemak-DH', values:alphas},
+  extra: {label:'Extra layer alphas', fallback:'QWERTY', values:[...alphas.slice(0,3),'ColemakDH',...alphas.slice(3)]},
+  tap: {label:'Tap layer alphas', fallback:'Colemak-DH', values:alphas},
+  nav: {label:'Navigation', fallback:'Home position', values:['invertedT','vi']},
+  clipboard: {label:'Clipboard keys', fallback:'Fun cluster', values:['Mac','Win']},
+  layers: {label:'Layer thumbs', fallback:'Standard', values:['Flip']},
+}
+export const keymaps = {default:'Stock keymap of the keyboard', miryoku:'Miryoku',
+  repo:'From a GitHub repository', own:'I have my own keymap'}
+const sideNames = ['left','right']
+
+/** True for a full 40-character commit hash, the only revision that cannot move. */
+export const fullCommit = revision => /^[0-9a-f]{40}$/i.test(revision)
+
+/** Text as literal Markdown: HTML characters become entities, Markdown punctuation is backslash-escaped. */
+export const markdownText = text => text
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+  .replace(/[\\`*_{}\[\]()#+!|~]/g, c => '\\' + c)
+
+export function exporter(widgets, hardware) {
+  const find = (list, id) => hardware[list].find(entry => entry.id === id)
+
+  function halfConf(doc, n) {
+    const side = doc.sides[n]
+    const effect = side.items.find(i => !widgets[i.key])
+    const lines = ['# ' + sideNames[n] + ' half, ' + side.w + 'x' + side.h + ' px portrait']
+    if (effect) {
+      lines.push('CONFIG_ZMK_PANIM_EFFECT_' + effect.key.toUpperCase() + '=y',
+        'CONFIG_ZMK_PANIM_WIDTH=' + effect.w, 'CONFIG_ZMK_PANIM_HEIGHT=' + effect.h,
+        'CONFIG_ZMK_PANIM_LEFT=' + effect.x, 'CONFIG_ZMK_PANIM_TOP=' + effect.y,
+        'CONFIG_ZMK_PANIM_FRAME_MS=' + effect.ms)
+      if (effect.invert) lines.push('CONFIG_ZMK_PANIM_INVERT=y')
+      if (effect.flip) lines.push('CONFIG_ZMK_PANIM_ROTATE_180=y')
+      if (effect.bits) lines.push('CONFIG_ZMK_PANIM_IMAGE_DATA="' + effect.bits + '"')
+    } else lines.push('CONFIG_ZMK_PANIM_HIDE_EFFECT=y')
+    for (const item of side.items.filter(i => widgets[i.key]).sort((a,b) => widgets[a.key].id - widgets[b.key].id)) {
+      const name = 'CONFIG_ZMK_PANIM_' + item.key.toUpperCase()
+      if (n !== doc.central && widgets[item.key].central) {
+        lines.push('# ' + widgets[item.key].name + ' needs data from the central half and shows dashes here.')
+      }
+      lines.push(name + '_X=' + item.x, name + '_Y=' + item.y)
+      // The first style is the firmware default and needs no setting.
+      if (item.style && item.style !== widgets[item.key].styles[0].id) {
+        lines.push(name + '_STYLE_' + item.style.toUpperCase() + '=y')
+      }
+    }
+    lines.push(...(hardware.displays[displayName(side)]?.conf || []))
+    // ZMK makes the left half central unless told otherwise. Shields set the
+    // Bluetooth/USB name on the left half only, so a right central needs it too.
+    if (doc.central === 1) lines.push('CONFIG_ZMK_SPLIT_ROLE_CENTRAL=' + (n === 1 ? 'y' : 'n'))
+    if (doc.central === 1 && n === 1) lines.push('CONFIG_ZMK_KEYBOARD_NAME="' + find('keyboards',doc.build.keyboard).name + '"')
+    return lines.join('\n') + '\n'
+  }
+
+  const sharedConf = build => [
+    '# Shared by both halves',
+    // Miryoku's mouse layer needs pointing support, which ZMK leaves off by default.
+    ...(build.keymap === 'miryoku' ? ['CONFIG_ZMK_POINTING=y'] : []),
+    'CONFIG_ZMK_DISPLAY=y',
+    'CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y',
+    'CONFIG_ZMK_DISPLAY_WORK_QUEUE_DEDICATED=y',
+    'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_STACK_SIZE=4096',
+    'CONFIG_LV_Z_MEM_POOL_SIZE=8192',
+    'CONFIG_ZMK_PANIM=y',
+    'CONFIG_ZMK_PANIM_STANDALONE=y',
+    'CONFIG_ZMK_PANIM_LAYOUT=y',
+  ].join('\n') + '\n'
+
+  // Repository, revision and path were validated by the model (validRepo, validRevision,
+  // validKeymapPath): they hold no quotes, spaces, backslashes or newlines, so plain quotes suffice.
+  const quote = text => '"' + text + '"'
+
+  /** The repository west checks out at `checkout` for the keymap; null when none is needed. */
+  function keymapSource({keymap, fork, remote}) {
+    if (keymap === 'repo') return {checkout:'keymap_source', repo:remote.repo, revision:remote.revision}
+    if (keymap !== 'miryoku') return null
+    return fork.repo ? {checkout:'miryoku_zmk', repo:fork.repo, revision:fork.revision}
+      : {checkout:'miryoku_zmk', repo:'manna-harbour/miryoku_zmk', revision:hardware.miryoku.revision}
+  }
+
+  function miryokuKeymap(build) {
+    const defines = Object.keys(miryokuOptions).filter(k => build.miryoku[k])
+      .map(k => '#define MIRYOKU_' + k.toUpperCase() + '_' + build.miryoku[k].toUpperCase())
+    // custom_config.h comes first, as in Miryoku's own keymaps: a fork keeps its customisations there.
+    // Miryoku's build workflow defines the keyboard before it, and fork configs test it, so do the same.
+    return ['// Miryoku, https://github.com/' + (build.fork.repo || 'manna-harbour/miryoku'),
+      '#define MIRYOKU_KEYBOARD_' + build.keyboard.toUpperCase().replace(/[^A-Z0-9]/g, '_'),
+      '#include "../miryoku_zmk/miryoku/custom_config.h"', ...defines,
+      '#include "../miryoku_zmk/miryoku/mapping/' + find('keyboards',build.keyboard).mapping + '.h"',
+      '#include "../miryoku_zmk/miryoku/miryoku.dtsi"'].join('\n') + '\n'
+  }
+
+  const repoKeymap = ({repo, revision, path}) => ['// Keymap ' + path + ' from https://github.com/' + repo + ' at ' + revision,
+    '#include "../keymap_source/' + path + '"'].join('\n') + '\n'
+
+  // Every name and revision is quoted: YAML would read a commit like 1234567, or a name like
+  // true or null, as something other than a string.
+  function westYml(build) {
+    const {module, zmk} = hardware
+    const remotes = ['zmkfirmware', module.owner]
+    const projects = [
+      {name:'zmk', remote:'zmkfirmware', revision:zmk, extra:'      import: app/west.yml\n'},
+      {name:module.name, remote:module.owner, revision:module.revision},
+    ]
+    const source = keymapSource(build)
+    if (source) {
+      const [owner, name] = source.repo.split('/')
+      if (!remotes.includes(owner)) remotes.push(owner)
+      // The project is named after its checkout path, which the generated keymap includes from;
+      // that also keeps a repository called zmk, or like the module, from clashing with those projects.
+      projects.push({name:source.checkout, remote:owner, revision:source.revision,
+        extra:name === source.checkout ? '' : '      repo-path: ' + quote(name) + '\n'})
+    }
+    return 'manifest:\n  remotes:\n' +
+      remotes.map(r => '    - name: ' + quote(r) + '\n      url-base: https://github.com/' + r + '\n').join('') +
+      '  projects:\n' + projects.map(({name, remote, revision, extra = ''}) => '    - name: ' + quote(name) +
+        '\n      remote: ' + quote(remote) + '\n      revision: ' + quote(revision) + '\n' + extra).join('') +
+      '  self:\n    path: config\n'
+  }
+
+  const shields = (doc, n) =>
+    [doc.build.keyboard + '_' + sideNames[n], ...(hardware.displays[displayName(doc.sides[n])]?.shields || [])].join(' ')
+
+  // Controller ids are stable design-file values; the board is ZMK's build target for them.
+  const buildYaml = doc => 'include:\n' + [0,1].map(n =>
+    '  - board: ' + find('controllers',doc.build.controller).board + '\n    shield: ' + shields(doc,n) + '\n').join('')
+
+  // Read-only token: module and keymap code from other repositories runs in this build.
+  const workflow = () => `name: Build ZMK firmware
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    uses: zmkfirmware/zmk/.github/workflows/build-user-config.yml@${hardware.zmk}
+`
+
+  /** Reasons the downloaded folder may not build or behave as previewed. */
+  function warnings(doc) {
+    const out = []
+    const {build} = doc
+    doc.sides.forEach((side, n) => {
+      if (displayName(side) === 'Custom') {
+        out.push('The ' + sideNames[n] + ' display has a custom resolution: add its display shield to build.yaml yourself.')
+      }
+    })
+    const untested = [find('keyboards',build.keyboard), find('controllers',build.controller)].filter(e => !e.verified)
+    if (untested.length) out.push(untested.map(e => e.name).join(' and ') +
+      (untested.length > 1 ? ' have' : ' has') + ' not been build-tested with this designer yet.')
+    const source = build.keymap === 'miryoku' && build.fork.repo ? build.fork : build.keymap === 'repo' ? build.remote : null
+    if (source) {
+      out.push((build.keymap === 'repo'
+        ? 'The keymap from ' + source.repo + ' has not been build-tested with this designer: it must be written for the ' +
+          find('keyboards',build.keyboard).name + '.'
+        : 'The Miryoku fork ' + source.repo + ' has not been build-tested with this designer.') +
+        ' Its code is compiled into your firmware and runs during the build in your GitHub Actions: use only a repository you trust.')
+      if (!fullCommit(source.revision)) {
+        out.push('Revision ' + source.revision + ' of ' + source.repo + ' is a branch or tag, which can change after you checked it: ' +
+          'pin a full 40-character commit hash to build exactly what you reviewed.')
+      }
+    }
+    if (build.keymap === 'own') out.push('Copy your own ' + build.keyboard + '.keymap into the config folder before building.')
+    return out
+  }
+
+  function keymapText({keymap, fork, remote}) {
+    if (keymap === 'repo') return keymaps.repo + ': ' + remote.path + ' from ' + remote.repo + ' at ' + remote.revision
+    if (keymap === 'miryoku' && fork.repo) return keymaps.miryoku + ' fork ' + fork.repo + ' at ' + fork.revision
+    return keymaps[keymap]
+  }
+
+  function readme(doc) {
+    const {build} = doc
+    return `# ${markdownText(doc.name)}
+
+ZMK configuration generated by ZMK Display Designer.
+
+- Keyboard: ${find('keyboards',build.keyboard).name} with ${find('controllers',build.controller).name}
+- Displays: ${doc.sides.map((s,n) => sideNames[n] + ' ' + displayName(s) + ' ' + s.w + 'x' + s.h).join(', ')}
+- Keymap: ${markdownText(keymapText(build))}
+
+## Build the firmware
+
+1. Create a new repository on GitHub and upload the contents of this folder, including the hidden \`.github\` folder.
+2. Open the Actions tab of the repository. The "Build ZMK firmware" workflow starts on every push.
+3. When it finishes, download the \`firmware\` artifact. It contains one \`.uf2\` file per half.
+4. Put each half in bootloader mode (double-tap reset) and copy its \`.uf2\` file to the drive that appears.
+
+Reopen \`design.json\` in the designer to change the layout later.
+${warnings(doc).length ? '\n## Check before building\n\n' + warnings(doc).map(w => '- ' + markdownText(w)).join('\n') + '\n' : ''}`
+  }
+
+  /** Every file of the zmk-config folder, keyed by path. */
+  function files(doc) {
+    const kb = doc.build.keyboard
+    const out = {
+      'README.md': readme(doc),
+      'build.yaml': buildYaml(doc),
+      '.github/workflows/build.yml': workflow(),
+      'config/west.yml': westYml(doc.build),
+      ['config/' + kb + '.conf']: sharedConf(doc.build),
+      ['config/' + kb + '_left.conf']: halfConf(doc,0),
+      ['config/' + kb + '_right.conf']: halfConf(doc,1),
+      'design.json': JSON.stringify(doc,null,2) + '\n',
+    }
+    if (doc.build.keymap === 'miryoku') out['config/' + kb + '.keymap'] = miryokuKeymap(doc.build)
+    if (doc.build.keymap === 'repo') out['config/' + kb + '.keymap'] = repoKeymap(doc.build.remote)
+    return out
+  }
+
+  return {files, warnings}
+}

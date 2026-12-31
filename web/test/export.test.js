@@ -1,0 +1,509 @@
+import {describe, it} from 'node:test'
+import assert from 'node:assert/strict'
+import {exporter} from '../export.js'
+import {editorModel} from '../model.js'
+import * as fx from './fixtures.js'
+
+const files = doc => exporter(fx.widgets(), fx.hardware()).files(doc)
+const warnings = doc => exporter(fx.widgets(), fx.hardware()).warnings(doc)
+const lines = text => text.trimEnd().split('\n')
+const left = doc => lines(files(doc)['config/corne_left.conf'])
+const right = doc => lines(files(doc)['config/corne_right.conf'])
+const oled = items => ({w:32, h:128, items})
+const custom = items => ({w:40, h:100, items})
+const miryokuBuild = (miryoku = {}, overrides = {}) =>
+  fx.build({keymap:'miryoku', miryoku:{...fx.noMiryoku(), ...miryoku}, ...overrides})
+const forkBuild = (repo = 'someone/miryoku_zmk', revision = 'v1') => miryokuBuild({}, {fork:{repo, revision}})
+const repoBuild = (remote = {}) => fx.build({keymap:'repo', remote:fx.remote(remote)})
+const west = build => files(fx.design({build}))['config/west.yml']
+
+describe('half .conf files', () => {
+  it('describe the half and its display size on the first line', () => {
+    assert.equal(left(fx.design())[0], '# left half, 68x160 px portrait')
+  })
+
+  it('select the effect with its bounds and frame time', () => {
+    const doc = fx.design({left:[fx.animation({key:'saturn', x:2, y:3, w:40, h:50, ms:90})]})
+
+    assert.deepEqual(left(doc).slice(1, 7), [
+      'CONFIG_ZMK_PANIM_EFFECT_SATURN=y', 'CONFIG_ZMK_PANIM_WIDTH=40', 'CONFIG_ZMK_PANIM_HEIGHT=50',
+      'CONFIG_ZMK_PANIM_LEFT=2', 'CONFIG_ZMK_PANIM_TOP=3', 'CONFIG_ZMK_PANIM_FRAME_MS=90'])
+  })
+
+  it('hide the effect when the half has no animation', () => {
+    assert.ok(right(fx.design()).includes('CONFIG_ZMK_PANIM_HIDE_EFFECT=y'))
+  })
+
+  it('omit INVERT and ROTATE_180 when neither is set', () => {
+    const conf = left(fx.design({left:[fx.animation()]}))
+
+    assert.equal(conf.some(l => /INVERT|ROTATE_180/.test(l)), false)
+  })
+
+  it('add INVERT when the animation is inverted', () => {
+    const conf = left(fx.design({left:[fx.animation({invert:true})]}))
+
+    assert.ok(conf.includes('CONFIG_ZMK_PANIM_INVERT=y'))
+    assert.equal(conf.some(l => l.includes('ROTATE_180')), false)
+  })
+
+  it('add ROTATE_180 when the animation is flipped', () => {
+    const conf = left(fx.design({left:[fx.animation({flip:true})]}))
+
+    assert.ok(conf.includes('CONFIG_ZMK_PANIM_ROTATE_180=y'))
+    assert.equal(conf.some(l => l.includes('INVERT')), false)
+  })
+
+  it('position widgets in widget-id order, whatever the item order', () => {
+    const doc = fx.design({left:[fx.battery({x:1, y:2}), {key:'link', x:3, y:20, w:20, h:10}]})
+
+    assert.deepEqual(left(doc).filter(l => /_[XY]=/.test(l)), [
+      'CONFIG_ZMK_PANIM_LINK_X=3', 'CONFIG_ZMK_PANIM_LINK_Y=20',
+      'CONFIG_ZMK_PANIM_BATTERY_X=1', 'CONFIG_ZMK_PANIM_BATTERY_Y=2'])
+  })
+
+  it('set nothing for a widget in its default style', () => {
+    const doc = fx.design({left:[fx.battery(), fx.layer()]})
+
+    assert.equal(left(doc).some(l => l.includes('_STYLE_')), false)
+  })
+
+  it('select a non-default widget style next to its position', () => {
+    const doc = fx.design({left:[fx.battery({style:'icon', w:16, x:1, y:2}), fx.layer({style:'name', w:40, h:12, y:20})]})
+
+    assert.deepEqual(left(doc).filter(l => /_[XY]=|_STYLE_/.test(l)), [
+      'CONFIG_ZMK_PANIM_BATTERY_X=1', 'CONFIG_ZMK_PANIM_BATTERY_Y=2', 'CONFIG_ZMK_PANIM_BATTERY_STYLE_ICON=y',
+      'CONFIG_ZMK_PANIM_LAYER_X=0', 'CONFIG_ZMK_PANIM_LAYER_Y=20', 'CONFIG_ZMK_PANIM_LAYER_STYLE_NAME=y'])
+  })
+
+  it('select an image with its bounds, frame time and data', () => {
+    const doc = fx.design({left:[fx.image({x:2, y:3, ms:500})]})
+
+    assert.deepEqual(left(doc).slice(1, 8), [
+      'CONFIG_ZMK_PANIM_EFFECT_IMAGE=y', 'CONFIG_ZMK_PANIM_WIDTH=8', 'CONFIG_ZMK_PANIM_HEIGHT=8',
+      'CONFIG_ZMK_PANIM_LEFT=2', 'CONFIG_ZMK_PANIM_TOP=3', 'CONFIG_ZMK_PANIM_FRAME_MS=500',
+      'CONFIG_ZMK_PANIM_IMAGE_DATA="ff818181818181ff"'])
+  })
+
+  it('add INVERT and ROTATE_180 before the data of an inverted, flipped image', () => {
+    const doc = fx.design({left:[fx.image({invert:true, flip:true})]})
+
+    assert.deepEqual(left(doc).slice(6, 10), ['CONFIG_ZMK_PANIM_FRAME_MS=125', 'CONFIG_ZMK_PANIM_INVERT=y',
+      'CONFIG_ZMK_PANIM_ROTATE_180=y', 'CONFIG_ZMK_PANIM_IMAGE_DATA="ff818181818181ff"'])
+  })
+
+  it('give an effect no image data', () => {
+    assert.equal(left(fx.design({left:[fx.animation()]})).some(l => l.includes('IMAGE')), false)
+  })
+
+  it('explain central-only widgets on the peripheral half', () => {
+    const doc = fx.design({right:[{key:'wpm', x:0, y:0, w:28, h:24}]})
+
+    assert.deepEqual(right(doc).slice(2, 5), [
+      '# WPM needs data from the central half and shows dashes here.',
+      'CONFIG_ZMK_PANIM_WPM_X=0', 'CONFIG_ZMK_PANIM_WPM_Y=0'])
+  })
+
+  it('do not explain central-only widgets on the central half', () => {
+    const doc = fx.design({left:[{key:'wpm', x:0, y:0, w:28, h:24}]})
+
+    assert.equal(left(doc).some(l => l.includes('needs data')), false)
+  })
+
+  it('do not explain widgets that work on both halves', () => {
+    const doc = fx.design({right:[{key:'link', x:0, y:0, w:20, h:10}]})
+
+    assert.equal(right(doc).some(l => l.includes('needs data')), false)
+  })
+
+  it('include the nice!view setting for a 68x160 display', () => {
+    assert.ok(left(fx.design()).includes('CONFIG_NICE_VIEW_WIDGET_STATUS=n'))
+  })
+
+  it('leave out the nice!view setting for an OLED', () => {
+    const doc = fx.design({sides:[oled([]), oled([])]})
+
+    assert.equal(left(doc).some(l => l.includes('NICE_VIEW')), false)
+  })
+
+  it('leave out display settings for a custom resolution', () => {
+    const doc = fx.design({sides:[custom([]), custom([])]})
+
+    assert.deepEqual(left(doc), ['# left half, 40x100 px portrait', 'CONFIG_ZMK_PANIM_HIDE_EFFECT=y'])
+  })
+
+  it('leave the split role to ZMK when the left half is central', () => {
+    const doc = fx.design()
+
+    assert.equal([...left(doc), ...right(doc)].some(l => l.includes('SPLIT_ROLE')), false)
+  })
+
+  it('make the right half central when chosen', () => {
+    const doc = fx.design({central:1})
+
+    assert.equal(left(doc).at(-1), 'CONFIG_ZMK_SPLIT_ROLE_CENTRAL=n')
+    assert.deepEqual(right(doc).slice(-2), ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y', 'CONFIG_ZMK_KEYBOARD_NAME="Corne"'])
+  })
+
+  it('name a right central after the chosen keyboard', () => {
+    const doc = fx.design({central:1, build:fx.build({keyboard:'lily58'})})
+
+    assert.equal(lines(files(doc)['config/lily58_right.conf']).at(-1), 'CONFIG_ZMK_KEYBOARD_NAME="Lily58"')
+  })
+
+  it('explain central-only widgets on the left half when the right half is central', () => {
+    const doc = fx.design({central:1, left:[{key:'wpm', x:0, y:0, w:28, h:24}]})
+
+    assert.ok(left(doc).includes('# WPM needs data from the central half and shows dashes here.'))
+  })
+})
+
+describe('config folder', () => {
+  it('contains the expected files for the stock keymap', () => {
+    assert.deepEqual(Object.keys(files(fx.design())).sort(), [
+      '.github/workflows/build.yml', 'README.md', 'build.yaml', 'config/corne.conf',
+      'config/corne_left.conf', 'config/corne_right.conf', 'config/west.yml', 'design.json'])
+  })
+
+  it('names the .conf files after the keyboard', () => {
+    const out = files(fx.design({build:fx.build({keyboard:'lily58'})}))
+
+    assert.ok('config/lily58.conf' in out && 'config/lily58_left.conf' in out && 'config/lily58_right.conf' in out)
+  })
+
+  it('enables the module in the shared .conf', () => {
+    assert.ok(lines(files(fx.design())['config/corne.conf']).includes('CONFIG_ZMK_PANIM=y'))
+  })
+
+  it('leaves pointing off in the shared .conf for the stock keymap', () => {
+    assert.equal(files(fx.design())['config/corne.conf'].includes('CONFIG_ZMK_POINTING'), false)
+  })
+
+  it('turns pointing on in the shared .conf for Miryoku', () => {
+    assert.deepEqual(lines(files(fx.design({build:miryokuBuild()}))['config/corne.conf']).slice(0, 2),
+      ['# Shared by both halves', 'CONFIG_ZMK_POINTING=y'])
+  })
+
+  it('contains a keymap for a repository keymap', () => {
+    assert.ok('config/corne.keymap' in files(fx.design({build:repoBuild()})))
+  })
+
+  it('gives the workflow a read-only token', () => {
+    assert.match(files(fx.design())['.github/workflows/build.yml'], /\npermissions:\n  contents: read\n\njobs:\n/)
+  })
+
+  it('builds the workflow on the pinned ZMK commit', () => {
+    assert.match(files(fx.design())['.github/workflows/build.yml'],
+      /uses: zmkfirmware\/zmk\/\.github\/workflows\/build-user-config\.yml@0123456789abcdef0123456789abcdef01234567\n/)
+  })
+
+  it('writes a design.json that validates back to the same design', () => {
+    const model = editorModel(fx.widgets(), fx.effects(), fx.hardware())
+    const doc = model.initial()
+
+    assert.deepEqual(model.validate(JSON.parse(files(doc)['design.json'])), doc)
+  })
+
+  it('writes a design.json with an image, styles and keymap sources that validates back unchanged', () => {
+    const model = editorModel(fx.widgets(), fx.effects(), fx.hardware())
+    const doc = fx.design({left:[fx.image(), fx.battery({style:'icon', w:16, x:20})],
+      build:fx.build({keymap:'repo', fork:{repo:'someone/miryoku_zmk', revision:'v1'}, remote:fx.remote()})})
+
+    assert.deepEqual(model.validate(JSON.parse(files(doc)['design.json'])), doc)
+  })
+})
+
+describe('build.yaml', () => {
+  it('adds the nice!view shields to both halves, on the board target of the controller', () => {
+    assert.equal(files(fx.design())['build.yaml'], 'include:\n' +
+      '  - board: nice_nano//zmk\n    shield: corne_left nice_view_adapter nice_view\n' +
+      '  - board: nice_nano//zmk\n    shield: corne_right nice_view_adapter nice_view\n')
+  })
+
+  it('adds no display shield for an OLED', () => {
+    const doc = fx.design({sides:[oled([]), {w:68, h:160, items:[]}], build:fx.build({controller:'nice_nano'})})
+
+    assert.equal(files(doc)['build.yaml'], 'include:\n' +
+      '  - board: nice_nano@1.0.0//zmk\n    shield: corne_left\n' +
+      '  - board: nice_nano@1.0.0//zmk\n    shield: corne_right nice_view_adapter nice_view\n')
+  })
+
+  it('adds no display shield for a custom resolution', () => {
+    const doc = fx.design({sides:[custom([]), custom([])]})
+
+    assert.match(files(doc)['build.yaml'], /shield: corne_left\n.*\n    shield: corne_right\n$/)
+  })
+})
+
+describe('west.yml', () => {
+  it('pins ZMK and the module without Miryoku', () => {
+    assert.equal(west(fx.build()), `manifest:
+  remotes:
+    - name: "zmkfirmware"
+      url-base: https://github.com/zmkfirmware
+    - name: "example"
+      url-base: https://github.com/example
+  projects:
+    - name: "zmk"
+      remote: "zmkfirmware"
+      revision: "0123456789abcdef0123456789abcdef01234567"
+      import: app/west.yml
+    - name: "zmk-peripheral-animations"
+      remote: "example"
+      revision: "main"
+  self:
+    path: config
+`)
+  })
+
+  it('pins the module at a commit when hardware.json gives one', () => {
+    const hardware = {...fx.hardware(), module:{...fx.hardware().module, revision:'89abcdef0123456789abcdef0123456789abcdef'}}
+    const text = exporter(fx.widgets(), hardware).files(fx.design())['config/west.yml']
+
+    assert.match(text, /- name: "zmk-peripheral-animations"\n      remote: "example"\n      revision: "89abcdef0123456789abcdef0123456789abcdef"\n/)
+  })
+
+  it('adds the upstream Miryoku remote and pinned project with the Miryoku keymap', () => {
+    const text = west(miryokuBuild())
+
+    assert.match(text, /- name: "manna-harbour"\n      url-base: https:\/\/github.com\/manna-harbour\n  projects:/)
+    assert.match(text, /- name: "miryoku_zmk"\n      remote: "manna-harbour"\n      revision: "abc123"\n  self:\n    path: config\n$/)
+  })
+
+  it('checks a Miryoku fork out at the Miryoku path from its own remote and revision', () => {
+    const text = west(forkBuild('someone/miryoku_zmk', 'v1'))
+
+    assert.match(text, /- name: "someone"\n      url-base: https:\/\/github.com\/someone\n  projects:/)
+    assert.match(text, /- name: "miryoku_zmk"\n      remote: "someone"\n      revision: "v1"\n  self:/)
+    assert.equal(text.includes('manna-harbour'), false)
+  })
+
+  it('points the Miryoku project at a fork with another repository name', () => {
+    const text = west(forkBuild('someone/my-miryoku', 'main'))
+
+    assert.match(text, /- name: "miryoku_zmk"\n      remote: "someone"\n      revision: "main"\n      repo-path: "my-miryoku"\n  self:/)
+  })
+
+  it('reuses an existing remote for a fork by the same owner', () => {
+    const text = west(forkBuild('example/miryoku_zmk', 'main'))
+
+    assert.equal(text.match(/- name: "example"\n      url-base/g).length, 1)
+    assert.match(text, /- name: "miryoku_zmk"\n      remote: "example"\n/)
+  })
+
+  it('quotes a revision that YAML would otherwise read as a number', () => {
+    assert.match(west(forkBuild('someone/miryoku_zmk', '1234567')), /revision: "1234567"\n/)
+  })
+
+  it('ignores a stored fork when Miryoku is not the keymap', () => {
+    assert.equal(west(fx.build({fork:{repo:'someone/miryoku_zmk', revision:'v1'}})), west(fx.build()))
+  })
+
+  it('checks a repository keymap out as keymap_source', () => {
+    const text = west(repoBuild({repo:'someone/zmk-config', revision:'v2'}))
+
+    assert.match(text, /- name: "someone"\n      url-base: https:\/\/github.com\/someone\n  projects:/)
+    assert.match(text, /- name: "keymap_source"\n      remote: "someone"\n      revision: "v2"\n      repo-path: "zmk-config"\n  self:/)
+  })
+
+  it('needs no repo-path for a repository called keymap_source', () => {
+    const text = west(repoBuild({repo:'someone/keymap_source'}))
+
+    assert.match(text, /- name: "keymap_source"\n      remote: "someone"\n      revision: "main"\n  self:/)
+  })
+
+  it('reuses the zmkfirmware remote for a repository keymap from that owner', () => {
+    const text = west(repoBuild({repo:'zmkfirmware/zmk'}))
+
+    assert.equal(text.match(/url-base/g).length, 2)
+    assert.match(text, /- name: "keymap_source"\n      remote: "zmkfirmware"\n      revision: "main"\n      repo-path: "zmk"\n/)
+  })
+
+  it('leaves Miryoku out of a repository keymap', () => {
+    assert.equal(west(repoBuild()).includes('miryoku'), false)
+  })
+})
+
+describe('keymap', () => {
+  it('is absent for the stock keymap', () => {
+    assert.equal('config/corne.keymap' in files(fx.design()), false)
+  })
+
+  it('is absent when the user brings their own keymap', () => {
+    assert.equal('config/corne.keymap' in files(fx.design({build:fx.build({keymap:'own'})})), false)
+  })
+
+  it('includes Miryoku and its custom config without defines when every option is the default', () => {
+    assert.equal(files(fx.design({build:miryokuBuild()}))['config/corne.keymap'], [
+      '// Miryoku, https://github.com/manna-harbour/miryoku',
+      '#define MIRYOKU_KEYBOARD_CORNE',
+      '#include "../miryoku_zmk/miryoku/custom_config.h"',
+      '#include "../miryoku_zmk/miryoku/mapping/42/corne.h"',
+      '#include "../miryoku_zmk/miryoku/miryoku.dtsi"', ''].join('\n'))
+  })
+
+  it('includes the custom config of the fork before the option defines', () => {
+    const keymap = files(fx.design({build:miryokuBuild({alphas:'QWERTY'})}))['config/corne.keymap']
+
+    assert.deepEqual(lines(keymap).slice(1, 4),
+      ['#define MIRYOKU_KEYBOARD_CORNE', '#include "../miryoku_zmk/miryoku/custom_config.h"', '#define MIRYOKU_ALPHAS_QWERTY'])
+  })
+
+  it('defines the keyboard the way Miryoku\'s build workflow does, for configs that test it', () => {
+    const keymap = files(fx.design({build:miryokuBuild({}, {keyboard:'lily58'})}))['config/lily58.keymap']
+
+    assert.equal(lines(keymap)[1], '#define MIRYOKU_KEYBOARD_LILY58')
+  })
+
+  it('defines only the Miryoku options that differ from the default', () => {
+    const keymap = files(fx.design({build:miryokuBuild({alphas:'QWERTY', nav:'vi', layers:'Flip'})}))['config/corne.keymap']
+
+    assert.deepEqual(lines(keymap).filter(l => l.startsWith('#define')),
+      ['#define MIRYOKU_KEYBOARD_CORNE', '#define MIRYOKU_ALPHAS_QWERTY', '#define MIRYOKU_NAV_VI', '#define MIRYOKU_LAYERS_FLIP'])
+  })
+
+  it('credits a Miryoku fork', () => {
+    const keymap = files(fx.design({build:forkBuild('someone/my-miryoku')}))['config/corne.keymap']
+
+    assert.deepEqual(lines(keymap), ['// Miryoku, https://github.com/someone/my-miryoku',
+      '#define MIRYOKU_KEYBOARD_CORNE', '#include "../miryoku_zmk/miryoku/custom_config.h"',
+      '#include "../miryoku_zmk/miryoku/mapping/42/corne.h"', '#include "../miryoku_zmk/miryoku/miryoku.dtsi"'])
+  })
+
+  it('includes the keymap file of a repository keymap', () => {
+    const keymap = files(fx.design({build:repoBuild({repo:'someone/zmk-config', revision:'v2', path:'config/corne.keymap'})}))['config/corne.keymap']
+
+    assert.equal(keymap, '// Keymap config/corne.keymap from https://github.com/someone/zmk-config at v2\n' +
+      '#include "../keymap_source/config/corne.keymap"\n')
+  })
+
+  it('uses the mapping of the chosen keyboard', () => {
+    const keymap = files(fx.design({build:miryokuBuild({}, {keyboard:'lily58'})}))['config/lily58.keymap']
+
+    assert.ok(keymap.includes('#include "../miryoku_zmk/miryoku/mapping/58/lily58.h"'))
+  })
+})
+
+describe('warnings', () => {
+  it('are empty for the verified default build with nice!views', () => {
+    assert.deepEqual(warnings(fx.design()), [])
+  })
+
+  it('are empty for OLED displays', () => {
+    assert.deepEqual(warnings(fx.design({sides:[oled([]), oled([])]})), [])
+  })
+
+  it('mention a display with a custom resolution', () => {
+    assert.deepEqual(warnings(fx.design({sides:[{w:68, h:160, items:[]}, custom([])]})),
+      ['The right display has a custom resolution: add its display shield to build.yaml yourself.'])
+  })
+
+  it('mention an unverified keyboard', () => {
+    assert.deepEqual(warnings(fx.design({build:fx.build({keyboard:'lily58'})})),
+      ['Lily58 has not been build-tested with this designer yet.'])
+  })
+
+  it('mention an unverified keyboard and controller together', () => {
+    assert.deepEqual(warnings(fx.design({build:fx.build({keyboard:'lily58', controller:'nice_nano'})})),
+      ['Lily58 and nice!nano v1 have not been build-tested with this designer yet.'])
+  })
+
+  it('mention an unverified controller', () => {
+    assert.deepEqual(warnings(fx.design({build:fx.build({controller:'nice_nano'})})),
+      ['nice!nano v1 has not been build-tested with this designer yet.'])
+  })
+
+  it('are empty for upstream Miryoku', () => {
+    assert.deepEqual(warnings(fx.design({build:miryokuBuild()})), [])
+  })
+
+  it('mention a Miryoku fork, that its code runs in the build, and that its branch can move', () => {
+    assert.deepEqual(warnings(fx.design({build:forkBuild('someone/my-miryoku')})),
+      ['The Miryoku fork someone/my-miryoku has not been build-tested with this designer.' +
+        ' Its code is compiled into your firmware and runs during the build in your GitHub Actions: use only a repository you trust.',
+       'Revision v1 of someone/my-miryoku is a branch or tag, which can change after you checked it: ' +
+        'pin a full 40-character commit hash to build exactly what you reviewed.'])
+  })
+
+  it('do not ask to pin a Miryoku fork that is pinned to a full commit hash', () => {
+    assert.deepEqual(warnings(fx.design({build:forkBuild('someone/my-miryoku', 'ABCDEF0123456789abcdef0123456789abcdef01')})),
+      ['The Miryoku fork someone/my-miryoku has not been build-tested with this designer.' +
+        ' Its code is compiled into your firmware and runs during the build in your GitHub Actions: use only a repository you trust.'])
+  })
+
+  it('ask to pin a revision that is a short commit hash', () => {
+    assert.equal(warnings(fx.design({build:forkBuild('someone/my-miryoku', '1234567')})).length, 2)
+  })
+
+  it('ignore a stored fork when Miryoku is not the keymap', () => {
+    assert.deepEqual(warnings(fx.design({build:fx.build({fork:{repo:'someone/miryoku_zmk', revision:'v1'}})})), [])
+  })
+
+  it('mention a repository keymap, the keyboard it must suit, that its code runs in the build, and that its branch can move', () => {
+    assert.deepEqual(warnings(fx.design({build:repoBuild({repo:'someone/zmk-config'})})),
+      ['The keymap from someone/zmk-config has not been build-tested with this designer: it must be written for the Corne.' +
+        ' Its code is compiled into your firmware and runs during the build in your GitHub Actions: use only a repository you trust.',
+       'Revision main of someone/zmk-config is a branch or tag, which can change after you checked it: ' +
+        'pin a full 40-character commit hash to build exactly what you reviewed.'])
+  })
+
+  it('do not ask to pin a repository keymap that is pinned to a full commit hash', () => {
+    const revision = '0123456789abcdef0123456789abcdef01234567'
+    assert.equal(warnings(fx.design({build:repoBuild({repo:'someone/zmk-config', revision})})).length, 1)
+  })
+
+  it('ask for the own keymap to be copied in', () => {
+    assert.deepEqual(warnings(fx.design({build:fx.build({keymap:'own'})})),
+      ['Copy your own corne.keymap into the config folder before building.'])
+  })
+})
+
+describe('README.md', () => {
+  it('summarises keyboard, displays and keymap', () => {
+    const readme = files(fx.design({sides:[oled([]), {w:68, h:160, items:[]}]}))['README.md']
+
+    assert.ok(readme.startsWith('# Test\n'))
+    assert.ok(readme.includes('- Keyboard: Corne with nice!nano v2\n'))
+    assert.ok(readme.includes('- Displays: left OLED 32x128, right nice!view 68x160\n'))
+    assert.ok(readme.includes('- Keymap: Stock keymap of the keyboard\n'))
+  })
+
+  it('names the Miryoku fork as keymap, with Markdown punctuation escaped', () => {
+    const readme = files(fx.design({build:forkBuild('someone/my_miryoku', 'v1')}))['README.md']
+
+    assert.ok(readme.includes('- Keymap: Miryoku fork someone/my\\_miryoku at v1\n'))
+  })
+
+  it('writes the design name as literal text, so it cannot inject links or markup', () => {
+    const readme = files(fx.design({name:'[click](https://evil.example) <img src=x onerror=alert(1)> *b* & `c`'}))['README.md']
+
+    assert.equal(lines(readme)[0],
+      '# \\[click\\]\\(https://evil.example\\) &lt;img src=x onerror=alert\\(1\\)&gt; \\*b\\* &amp; \\`c\\`')
+  })
+
+  it('escapes the checklist items', () => {
+    const readme = files(fx.design({build:forkBuild('someone/my_miryoku', 'v1')}))['README.md']
+
+    assert.ok(readme.includes('- The Miryoku fork someone/my\\_miryoku has not been build-tested'))
+  })
+
+  it('names upstream Miryoku as keymap', () => {
+    assert.ok(files(fx.design({build:miryokuBuild()}))['README.md'].includes('- Keymap: Miryoku\n'))
+  })
+
+  it('names the source of a repository keymap', () => {
+    const readme = files(fx.design({build:repoBuild({repo:'someone/zmk-config', revision:'v2', path:'config/corne.keymap'})}))['README.md']
+
+    assert.ok(readme.includes('- Keymap: From a GitHub repository: config/corne.keymap from someone/zmk-config at v2\n'))
+  })
+
+  it('has no checklist when there is nothing to check', () => {
+    assert.equal(files(fx.design())['README.md'].includes('## Check before building'), false)
+  })
+
+  it('lists the warnings under a checklist', () => {
+    const readme = files(fx.design({build:fx.build({keymap:'own'})}))['README.md']
+
+    assert.ok(readme.endsWith('## Check before building\n\n- Copy your own corne.keymap into the config folder before building.\n'))
+  })
+})

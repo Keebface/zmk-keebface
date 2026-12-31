@@ -1,0 +1,23 @@
+{
+  "zmk": "603bc3c75759ae59ead26d7e772f91157833a2e8",
+  "module": {"name": "zmk-peripheral-animations", "owner": "delneet", "revision": "main"},
+  "miryoku": {"revision": "559aa4beae75cb3206ab411b7da2adb9665c6896"},
+  "keyboards": [
+    {"id": "corne", "name": "Corne", "mapping": "42/corne", "verified": true},
+    {"id": "lily58", "name": "Lily58", "mapping": "58/lily58", "verified": true},
+    {"id": "sofle", "name": "Sofle", "mapping": "60/sofle"},
+    {"id": "microdox", "name": "Microdox", "mapping": "36/minidox"},
+    {"id": "jorne", "name": "Jorne", "mapping": "44/jian"},
+    {"id": "elephant42", "name": "Elephant42", "mapping": "42/elephant42"}
+  ],
+  "controllers": [
+    {"id": "nice_nano_v2", "board": "nice_nano//zmk", "name": "nice!nano v2", "verified": true},
+    {"id": "nice_nano", "board": "nice_nano@1.0.0//zmk", "name": "nice!nano v1"},
+    {"id": "nrfmicro_13", "board": "nrfmicro@1.3.0/nrf52840/zmk", "name": "nRFMicro 1.3 / 1.4"},
+    {"id": "puchi_ble_v1", "board": "puchi_ble//zmk", "name": "Puchi-BLE v1"}
+  ],
+  "displays": {
+    "nice!view": {"shields": ["nice_view_adapter", "nice_view"], "conf": ["CONFIG_NICE_VIEW_WIDGET_STATUS=n"]},
+    "OLED": {"shields": [], "conf": []}
+  }
+}

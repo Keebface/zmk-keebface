@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+  <meta name="theme-color" content="#11111b">
+  <link rel="icon" href="data:,">
+  <title>ZMK Display Designer</title>
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="keyboard.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+  <div class="brand"><svg viewBox="0 0 42 32" width="42" aria-hidden="true">
+    <g fill="#74c7ec"><path d="M0 5h5v5H0zm7 0h5v5H7zm7 3h5v5h-5zM0 12h5v5H0zm7 0h5v5H7zm7 3h5v5h-5zM0 19h12v5H0zm14 3h5v5h-5z"/></g>
+    <path transform="translate(42) scale(-1 1)" fill="#cba6f7" d="M0 5h5v5H0zm7 0h5v5H7zm7 3h5v5h-5zM0 12h5v5H0zm7 0h5v5H7zm7 3h5v5h-5zM0 19h12v5H0zm14 3h5v5h-5z"/>
+  </svg><span><b>ZMK</b> Display Designer</span></div>
+  <div class="project"><input id="name" aria-label="Design name" maxlength="60" value="Corne setup"><span data-icon="pen"></span></div>
+  <small id="saved"></small>
+  <div class="spacer"></div>
+  <button id="open" data-icon="folder">Open</button>
+  <input id="file" type="file" accept=".json,application/json" hidden>
+  <button id="save" data-icon="download">Save design</button>
+  <button id="export" class="primary" data-icon="download">Export firmware</button>
+</header>
+<main>
+  <aside class="library">
+    <h2>Library</h2>
+    <div class="tabs"><button id="effects" aria-pressed="true">Animations</button><button id="widgets" aria-pressed="false">Widgets</button><button id="images" aria-pressed="false">Images</button></div>
+    <label class="search" data-icon="search"><input type="search" id="search" placeholder="Search animations" aria-label="Search library"></label>
+    <div id="catalog"></div>
+  </aside>
+  <section class="workspace" aria-label="Display editor">
+    <div class="tools">
+      <button id="board" data-icon="keyboard" title="Keyboard and controller"><span id="boardname"></span></button>
+      <i></i>
+      <button id="undo" data-icon="undo" title="Undo (⌘Z)"></button>
+      <button id="redo" data-icon="redo" title="Redo (⇧⌘Z)"></button>
+      <i></i>
+      <button id="grid" data-icon="grid" title="Pixel grid" aria-pressed="false"></button>
+      <button id="snap" data-icon="magnet" title="Snap to edges and centres (hold Alt to override)" aria-pressed="true"></button>
+      <button id="kbview" data-icon="halves" title="Keyboard view" aria-pressed="false"></button>
+      <div class="spacer"></div>
+      <button id="minus" data-icon="minus" title="Zoom out"></button>
+      <button id="zoom" title="Fit displays">Fit</button>
+      <button id="plus" data-icon="plus" title="Zoom in"></button>
+      <div class="spacer"></div>
+      <button id="play" class="live" data-icon="pause">Live</button>
+    </div>
+    <div id="stage"><p id="kbnote" hidden></p><div id="pair"></div></div>
+    <div class="sim"><button id="sim" data-icon="sliders">Simulation</button><span id="signals"></span><span id="source" class="badge"></span><span class="spacer"></span><button id="help" data-icon="help" title="Keyboard shortcuts and help"></button></div>
+  </section>
+  <aside class="inspect">
+    <h2>Inspector</h2>
+    <div id="props"></div>
+    <div id="layers"></div>
+  </aside>
+</main>
+<footer><span class="status">WebAssembly</span><span id="sync"></span><span class="spacer"></span><span id="size"></span></footer>
+<dialog id="modal"><form method="dialog" id="form"></form></dialog>
+<div id="toast" role="status" popover="manual">Loading pixel renderers…</div>
+</body>
+</html>

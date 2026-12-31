@@ -1,0 +1,866 @@
+import {clamp,displayName,presets,editorModel,IMAGE,plainName,validRepo,validRevision,validKeymapPath} from './model.js'
+import {paint,prepare} from './render.js'
+import {icon} from './icons.js'
+import {exporter,keymaps,miryokuOptions} from './export.js'
+import {zip} from './zip.js'
+import {snap} from './snap.js'
+import {typingMeter,counts,modifierBits} from './typing.js'
+import {resize} from './image.js'
+import {halfModel,halfSvg,keyForCode} from './keyboard.js'
+import {drawBits,uploadDialog,drawDialog} from './paint.js'
+
+const $ = id => document.getElementById(id)
+const all = selector => [...document.querySelectorAll(selector)]
+const storageKey='zmk-display-designer-v2'
+const viewKey='zmk-display-designer-keyboard-view'
+const names=['Left','Right']
+const inks=['#9ce4ff','#dfbdff']
+const miryokuLayers=['Base','Extra','Tap','Button','Nav','Mouse','Media','Num','Sym','Fun']
+const json = async path => (await fetch(path)).json()
+const [widgets,effects,hardware,groups,stills,layouts]=await Promise.all(['./wasm/widgets.json','./wasm/effects.json',
+  './hardware.json','./groups.json','./stills.json','./layouts.json'].map(json)).catch(fail)
+await prepare(effects).catch(fail)
+function fail(error) {
+  $('toast').textContent='Renderer unavailable. Run scripts/build-web.py and serve the web folder over HTTP.'
+  $('toast').showPopover()
+  throw error
+}
+const {initial,validate,fit,place,setStyle}=editorModel(widgets,effects,hardware)
+const {files,warnings}=exporter(widgets,hardware)
+const title = key => key===IMAGE ? 'Image' : widgets[key]?.name || effects[key]
+const order = item => widgets[item.key]?.id ?? -1
+const find = (list,id) => hardware[list].find(e=>e.id===id)
+const history=[], future=[]
+let doc=initial(), active=1, key='saturn', tab='effects', zoom=0, grid=false, drag=null, snapping=true
+let keyboardView=false, halves=[null,null], shownSize=''
+let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches, time=0
+let simulation={wpm:72,layer:2,battery:86,profile:2,mods:3,link:1,auto:true,typing:true}
+const meter=typingMeter({now:()=>performance.now()})
+let held=0
+let timeout
+function toast(message) {
+  clearTimeout(timeout)
+  $('toast').textContent=message
+  // A popover re-shown after a dialog opens stacks above the dialog's backdrop.
+  $('toast').hidePopover()
+  $('toast').showPopover()
+  timeout=setTimeout(()=>$('toast').hidePopover(),3600)
+}
+let firstVisit=false
+try {
+  keyboardView=localStorage.getItem(viewKey)==='1'
+  const local=localStorage.getItem(storageKey)
+  firstVisit=!local
+  if (local) doc=validate(JSON.parse(local))
+} catch { toast('Local design unavailable. Open a saved design to restore it.') }
+
+function side() { return doc.sides[active] }
+function current() { return side().items.find(i=>i.key===key) }
+function remote(i,n=active) { return n!==doc.central && widgets[i.key]?.central }
+function persist() {
+  try {
+    localStorage.setItem(storageKey,JSON.stringify(doc))
+    $('saved').textContent='Autosaved'
+  } catch { $('saved').textContent='Save to file' }
+}
+function commit(before) {
+  if (JSON.stringify(doc)!==JSON.stringify(before)) {
+    history.push(before)
+    if (history.length>80) history.shift()
+    future.length=0
+    persist()
+  }
+  refresh()
+}
+function change(action) {
+  const before=structuredClone(doc)
+  action()
+  commit(before)
+}
+function restore(from,to) {
+  if (from.length) {
+    to.push(doc)
+    doc=from.pop()
+    persist()
+    refresh()
+  }
+}
+// Live typing replaces the simulated speed and modifiers until the meter goes idle.
+const live = () => simulation.typing && !meter.idle(performance.now())
+function speed(t) {
+  if (live()) return meter.wpm(performance.now())
+  return simulation.auto ? Math.round(simulation.wpm*(.83+.24*Math.sin(t/830)+.16*Math.sin(t/297))) : simulation.wpm
+}
+function signal(id,t) {
+  if (id==='profile') return simulation.profile-1
+  if (id==='mods' && live()) return held
+  // 'wpm' is also a simulation field (the base speed), so it must not shadow the moving value.
+  return id==='wpm' ? speed(t) : simulation[id] ?? speed(t)
+}
+const miryoku = () => doc.build.keymap==='miryoku'
+const layerName = n => miryoku() && miryokuLayers[n] || 'Layer '+n
+// The layer widget's dots style needs the layer count; it is not part of the design.
+const painted = item => item.key==='layer' ? {...item,layers:miryoku()?10:4} : item
+function device(n) {
+  return `<div id="device${n}" class="device ${n?'right':''}">
+    <button class="device-title" id="select${n}">${names[n]} <small id="role${n}"></small></button>
+    <div class="frame"><div class="screen" id="screen${n}" aria-label="${names[n]} display">
+      <canvas id="canvas${n}"></canvas><div class="grid" hidden></div></div></div>
+    <button class="preset" id="preset${n}" title="Configure ${names[n]} display"></button>
+  </div>`
+}
+$('pair').innerHTML=device(0)+device(1)
+for (const el of all('[data-icon]')) {
+  el.insertAdjacentHTML('afterbegin',icon(el.dataset.icon))
+  if (el.title) el.setAttribute('aria-label',el.title)
+}
+
+function scale() {
+  const stage=$('stage')
+  const compact=innerWidth<=530
+  const gap=parseFloat(getComputedStyle($('pair')).gap)
+  const [a,b]=doc.sides
+  const models=keyboardView ? doc.sides.map((s,n)=>halfModel(layouts,doc.build.keyboard,n,{w:s.w,h:s.h,name:displayName(s)})) : [null,null]
+  halves=models.every(Boolean) ? models : [null,null]
+  let fitScale
+  if (halves[0]) {
+    // Keyboard view: the halves are drawn at real size, measured here in display pixels.
+    const size=halves.map(m=>[m.width/m.pitch,m.height/m.pitch])
+    fitScale=Math.min((stage.clientWidth-gap-64)/(size[0][0]+size[1][0]),(stage.clientHeight-150)/Math.max(size[0][1],size[1][1]))
+  } else {
+    const width=stage.clientWidth-gap-(compact ? 64 : 100)
+    const height=stage.clientHeight-(compact ? 132 : 166)
+    fitScale=Math.min(height/Math.max(a.h,b.h),width/(a.w+b.w),(width-(compact?132:166))/Math.max(a.w,b.w))
+  }
+  const factor=zoom || Math.max(.15,Math.floor(fitScale*100)/100)
+  $('zoom').textContent=zoom?Math.round(factor*100)+'%':'Fit'
+  $('zoom').dataset.scale=factor
+  $('kbview').setAttribute('aria-pressed',keyboardView)
+  $('kbnote').hidden=!keyboardView || !!halves[0] && !halves[0].approximate
+  $('kbnote').textContent=halves[0] ? 'Controller and display positions are approximate for this keyboard.'
+    : 'No keyboard outline for the '+find('keyboards',doc.build.keyboard).name+' yet: showing the displays only.'
+  doc.sides.forEach(({w,h},n)=>{
+    const el=$('screen'+n), frame=el.parentElement, m=halves[n]
+    el.style.width=Math.round(w*factor)+'px'
+    el.style.height=Math.round(h*factor)+'px'
+    el.style.setProperty('--px',factor+'px')
+    el.dataset.w=w+' px'
+    el.dataset.h=h+' px'
+    el.querySelector('.grid').hidden=!grid
+    $('device'+n).classList.toggle('kb',!!m)
+    $('device'+n).classList.toggle('no-dims',!!m)
+    const token=m ? [doc.build.keyboard,w,h].join() : ''
+    if (frame.dataset.kb!==token) {
+      frame.querySelector('.kb-half')?.remove()
+      if (m) frame.insertAdjacentHTML('afterbegin',halfSvg(m,n))
+      frame.dataset.kb=token
+    }
+    // Millimetres to CSS pixels: a display pixel is `factor` CSS px and `pitch` mm.
+    const mm=m ? factor/m.pitch : 0
+    Object.assign(frame.style,m ? {width:m.width*mm+'px',height:m.height*mm+'px'} : {width:'',height:''})
+    Object.assign(el.style,m ? {left:m.slot.x*mm+'px',top:m.slot.y*mm+'px'} : {left:'',top:''})
+  })
+}
+
+const sources=[new Map(),new Map()]
+function draw() {
+  const layerLabel=layerName(simulation.layer)
+  doc.sides.forEach(({w,h,items},n)=>{
+    const target=$('canvas'+n)
+    if (target.width!==w || target.height!==h) {target.width=w;target.height=h}
+    const ctx=target.getContext('2d')
+    ctx.clearRect(0,0,w,h)
+    for (const i of [...items].sort((a,b)=>order(a)-order(b))) {
+      const id=widgets[i.key] ? i.key : i.key===IMAGE ? IMAGE : 'effect'
+      if (!sources[n].has(id)) sources[n].set(id,document.createElement('canvas'))
+      const canvas=sources[n].get(id)
+      if (i.key===IMAGE) drawBits(canvas,i,inks[n])
+      else paint(canvas,painted(i),time,inks[n],widgets[i.key],signal(i.key,time),layerLabel)
+      ctx.fillStyle=i.invert ? inks[n] : '#060810'
+      if (!i.invert) ctx.fillRect(i.x,i.y,i.w,i.h)
+      ctx.drawImage(canvas,i.x,i.y)
+    }
+  })
+  $('signals').textContent=speed(time)+' WPM  ·  L'+simulation.layer+'  ·  '+simulation.battery+'%'
+  $('source').textContent=live() ? 'live' : 'simulated'
+  $('source').classList.toggle('ok',live())
+}
+
+function bounds(box,i,s) {
+  Object.assign(box.style,{left:i.x/s.w*100+'%',top:i.y/s.h*100+'%',width:i.w/s.w*100+'%',height:i.h/s.h*100+'%'})
+}
+function guides(screen,list,s) {
+  screen.querySelectorAll('.guide').forEach(g=>g.remove())
+  for (const {axis,at,from,to} of list) {
+    const line=document.createElement('div')
+    const [pos,len,cross,crossLen]=axis==='x' ? ['left','w','top','h'] : ['top','h','left','w']
+    line.className='guide '+(axis==='x'?'v':'h')
+    Object.assign(line.style,{[pos]:at/s[len]*100+'%',[cross]:from/s[crossLen]*100+'%',
+      [axis==='x'?'height':'width']:(to-from)/s[crossLen]*100+'%'})
+    screen.append(line)
+  }
+}
+function boxes() {
+  all('.box').forEach(el=>el.remove())
+  doc.sides.forEach((s,n)=>{
+    const device=$('device'+n)
+    device.classList.toggle('active',n===active)
+    $('role'+n).textContent=n===doc.central?'Central':'Peripheral'
+    $('preset'+n).innerHTML=displayName(s)+' · '+s.w+'×'+s.h+icon('down',14)
+    for (const item of [...s.items].sort((a,b)=>order(a)-order(b))) {
+      const box=document.createElement('div')
+      box.className='box'
+      box.dataset.key=item.key
+      box.title=title(item.key)
+      bounds(box,item,s)
+      if (n===active && item===current()) {
+        box.classList.add('selected')
+        if (!widgets[item.key] && item.key!==IMAGE) {
+          for (const dir of ['nw','ne','sw','se']) {
+            const handle=document.createElement('span')
+            handle.className='handle'
+            handle.dataset.dir=dir
+            handle.style.cssText='cursor:'+dir+'-resize;top:'+(dir[0]==='n'?0:100)+'%;left:'+(dir[1]==='w'?0:100)+'%'
+            box.append(handle)
+          }
+        }
+      }
+      $('screen'+n).append(box)
+    }
+  })
+}
+function select(n,id) {
+  active=n
+  key=id ?? side().items.find(i=>!widgets[i.key])?.key ?? side().items[0]?.key
+  refresh()
+}
+function add(n,id,point) {
+  change(()=>{
+    const item=place(doc.sides[n],id,point)
+    if (!item) return toast('This widget needs a larger display.')
+    active=n
+    key=id
+  })
+}
+function addImage(n,image,point) {
+  change(()=>{
+    if (!place(doc.sides[n],IMAGE,point,image)) return toast('This image does not fit the display.')
+    active=n
+    key=IMAGE
+  })
+}
+/** A gallery image for a display: its stored size when there is one, else the nearest size scaled to fit. */
+function still(entry,{w,h}) {
+  if (entry.sizes[w+'x'+h]) return {w,h,bits:entry.sizes[w+'x'+h]}
+  const [[sw,sh],bits]=Object.entries(entry.sizes).map(([k,b])=>[k.split('x').map(Number),b])
+    .sort(([[aw,ah]],[[bw,bh]])=>Math.abs(aw-w)+Math.abs(ah-h)-Math.abs(bw-w)-Math.abs(bh-h))[0]
+  const f=Math.min(w/sw,h/sh), size={w:clamp(sw*f,8,w),h:clamp(sh*f,8,h)}
+  return {...size,bits:resize(bits,sw,sh,size.w,size.h)}
+}
+const stillOf = id => id.startsWith('still:') && stills.find(s=>'still:'+s.id===id)
+const actions = {upload:['Upload image','upload',()=>upload(active)],draw:['Draw your own','pen',()=>drawing(active)]}
+const cardLabel = id => stillOf(id)?.name || actions[id]?.[0] || title(id)
+function upload(n) {
+  uploadDialog(dialog,{max:doc.sides[n],ink:inks[n],toast},image=>addImage(n,image))
+}
+function drawing(n,item) {
+  const s=doc.sides[n]
+  drawDialog(dialog,{...(item || {w:s.w,h:s.h,bits:null}),max:s,ink:inks[n],heading:item?'Edit image':'Draw your own'},
+    image=>addImage(n,image))
+}
+function card(id,index) {
+  const button=document.createElement('button')
+  button.className='card'
+  button.dataset.key=id
+  if (actions[id]) {
+    const [text,name,run]=actions[id]
+    button.classList.add('action')
+    button.innerHTML=icon(name,28)
+    button.append(text)
+    button.onclick=run
+    return button
+  }
+  button.draggable=true
+  button.ondragstart=e=>e.dataTransfer.setData('application/x-zmk-display-designer',id)
+  const preview=document.createElement('canvas')
+  const ink=index%2 ? '#91dafa' : '#d6afff'
+  const entry=stillOf(id)
+  if (entry) {
+    const image=still(entry,side())
+    drawBits(preview,image,ink)
+    const factor=Math.min(80/image.h,96/image.w)
+    preview.style.width=image.w*factor+'px'
+    preview.style.height=image.h*factor+'px'
+    button.onclick=()=>addImage(active,still(entry,side()))
+  } else {
+    const info=widgets[id]
+    const item={key:id,w:info?.w||48,h:info?.h||48,ms:125,invert:false,flip:false}
+    const factor=info ? Math.min(2.5,72/item.w) : 1.25
+    preview.style.width=item.w*factor+'px'
+    preview.style.height=item.h*factor+'px'
+    const thumb=t=>paint(preview,painted(item),t,ink,info,signal(id,t),layerName(simulation.layer))
+    if (id==='graph') for(let i=1;i<=16;i++) thumb(i*500)
+    thumb(0)
+    button.onpointerenter=()=>hover=thumb
+    button.onpointerleave=()=>hover=null
+    button.onclick=()=>add(active,id)
+  }
+  button.append(preview,document.createTextNode(cardLabel(id)))
+  return button
+}
+function library() {
+  const list=$('catalog'), query=$('search').value.toLowerCase().trim()
+  list.replaceChildren()
+  $('search').placeholder='Search '+{effects:'animations',widgets:'widgets',images:'images'}[tab]
+  for (const t of ['effects','widgets','images']) $(t).setAttribute('aria-pressed',tab===t)
+  shownSize=side().w+'x'+side().h
+  const grouped=new Set(groups.flatMap(g=>g.effects))
+  const sections={
+    effects:[...groups.map(g=>[g.name,g.effects.filter(k=>effects[k])]),['Other',Object.keys(effects).filter(k=>!grouped.has(k))]],
+    widgets:[['',Object.keys(widgets)]],
+    images:[['Gallery',stills.map(s=>'still:'+s.id)],['Your own',Object.keys(actions)]],
+  }[tab]
+  let index=0
+  for (const [name,ids] of sections) {
+    const shown=ids.filter(id=>cardLabel(id).toLowerCase().includes(query))
+    if (!shown.length) continue
+    if (name) {
+      const head=document.createElement('div'), count=document.createElement('small')
+      head.className='group-title'
+      count.textContent=shown.length
+      head.append(name+' ',count)
+      list.append(head)
+    }
+    for (const id of shown) list.append(card(id,index++))
+  }
+  if (!list.children.length) list.textContent='No matches'
+  mark()
+}
+function mark() {
+  for (const card of all('.card')) {
+    const id=card.dataset.key
+    card.setAttribute('aria-pressed',id===key)
+    card.title=actions[id] ? actions[id][0]+' for '+names[active] : widgets[id] ? 'Add or select on '+names[active]
+      : stillOf(id) ? 'Set image on '+names[active] : 'Set animation on '+names[active]
+  }
+}
+
+function inspect() {
+  const i=current()
+  const fx=i&&!widgets[key], img=key===IMAGE, styles=widgets[key]?.styles
+  $('props').innerHTML=i?`
+    <div class="heading"><span class="thumb">${icon(img?'image':fx?'effect':key,24)}</span>
+      <div><b id="prop-title"></b><div class="mini">${names[active]} · ${img?'Image':fx?'Animation':'Widget'}</div></div>
+      <span class="spacer"></span><button class="plain danger" id="remove" title="Remove" aria-label="Remove">${icon('trash')}</button>
+    </div>
+    ${remote(i)?'<div class="warn">Needs data from the central half. Firmware shows dashes until sync is available.</div>':''}
+    <div class="group">
+      <div class="line"><h3>Position &amp; size</h3><span class="mini">px</span></div>
+      <div class="fields">${['x','y','w','h'].map(p=>`<label>${p.toUpperCase()}<input type="number" aria-label="${p}" id="field-${p}" value="${i[p]}" ${(!fx||img)&&'wh'.includes(p)?'disabled':''}></label>`).join('')}</div>
+      <div class="align">${['left','center','right','top','middle','bottom'].map((a,j)=>`<button title="Align ${a}" aria-label="Align ${a}" data-align="${j}">${icon(a)}</button>`).join('')}</div>
+    </div>
+    ${styles?`<div class="group"><div class="line"><h3>Style</h3></div><select id="style" aria-label="Widget style"></select></div>`:''}
+    ${fx?`<div class="group">
+      ${img?'':`<div class="line"><h3>Frame rate</h3><output id="rate">${+(1000/i.ms).toFixed(1)} fps</output></div>
+      <input id="fps" aria-label="Frames per second" type="range" min="1" max="25" value="${Math.round(1000/i.ms)}">`}
+      <label class="line">Invert colors<input id="invert" type="checkbox" ${i.invert?'checked':''}></label>
+      <label class="line">Rotate 180°<input id="flip" type="checkbox" ${i.flip?'checked':''}></label>
+      ${img?`<button id="edit">${icon('pen')}Edit image</button>`:''}
+    </div>`:''}`:'<p>Pick a widget, animation or image from the library.</p>'
+  if (i) {
+    // Names come from generated JSON: set as text, never parsed as HTML.
+    $('prop-title').textContent=title(key)
+    $('remove').onclick=remove
+    for (const p of 'xywh') $('field-'+p).onchange=e=>change(()=>{
+      const k='xw'.includes(p)?'w':'h'
+      const other={x:'w',w:'x',y:'h',h:'y'}[p]
+      i[p]=clamp(Number(e.target.value),'wh'.includes(p)?8:0,side()[k]-i[other])
+    })
+    for (const btn of all('[data-align]')) btn.onclick=()=>change(()=>{
+      const j=Number(btn.dataset.align), k=j<3?'w':'h'
+      i[j<3?'x':'y']=Math.round((side()[k]-i[k])*(j%3)/2)
+    })
+    if (styles) {
+      $('style').replaceChildren(...styles.map(s=>new Option(s.name+' · '+s.w+'×'+s.h,s.id)))
+      $('style').value=i.style
+      $('style').onchange=e=>change(()=>{
+        if (!setStyle(side(),key,e.target.value)) toast('This style does not fit the display.')
+      })
+    }
+    if (fx) {
+      if (!img) {
+        $('fps').oninput=e=>$('rate').textContent=e.target.value+' fps'
+        $('fps').onchange=e=>change(()=>i.ms=Math.round(1000/e.target.value))
+      } else $('edit').onclick=()=>drawing(active,i)
+      for (const k of ['invert','flip']) $(k).onchange=e=>change(()=>i[k]=e.target.checked)
+    }
+  }
+  $('layers').innerHTML=`<div class="line"><h3>${names[active]} layers</h3><span class="mini">${side().items.length}</span></div>`
+  for (const item of [...side().items].sort((a,b)=>order(b)-order(a))) {
+    const button=document.createElement('button')
+    button.className='layer'
+    button.setAttribute('aria-pressed',item===i)
+    button.innerHTML=icon(widgets[item.key]?item.key:item.key===IMAGE?'image':'effect')
+    button.append(title(item.key))
+    if (remote(item)) button.insertAdjacentHTML('beforeend','<span class="spacer"></span><span class="warn">Sync</span>')
+    button.onclick=()=>select(active,item.key)
+    $('layers').append(button)
+  }
+  const n=1-doc.central
+  const needs=doc.sides[n].items.filter(i=>remote(i,n)).map(i=>title(i.key))
+  $('sync').textContent=needs.length?names[n]+' needs sync · '+needs.join(', '):''
+  $('sync').title=$('sync').textContent
+  const s=side()
+  $('size').textContent=names[active]+' canvas · '+s.w+'×'+s.h+' px · '+(s.w*s.h/1024).toFixed(1)+' KiB at 1 B/px'
+}
+function remove() {
+  if (current()) change(()=>{
+    side().items=side().items.filter(i=>i.key!==key)
+    key=side().items[0]?.key
+  })
+}
+function refresh() {
+  if (!current()) key=side().items[0]?.key
+  $('name').value=doc.name
+  $('name').style.width=Math.max(doc.name.length+3,10)+'ch'
+  $('undo').disabled=!history.length
+  $('redo').disabled=!future.length
+  $('boardname').textContent=find('keyboards',doc.build.keyboard).name+' · '+find('controllers',doc.build.controller).name
+  if (tab==='images' && shownSize!==side().w+'x'+side().h) library()
+  mark()
+  inspect()
+  boxes()
+  scale()
+  draw()
+}
+
+/** Opens the dialog and returns its form. `apply(formData)` returning false keeps it open. */
+function dialog(heading,body,apply,label) {
+  const form=$('form')
+  form.innerHTML=`<h2>${heading}</h2>${body}<div class="row"><button type="button" id="cancel">${apply&&!label?'Cancel':'Close'}</button>${apply?`<button class="primary">${label||'Apply'}</button>`:''}</div>`
+  form.onkeydown=null
+  $('cancel').onclick=()=>$('modal').close()
+  form.onsubmit=e=>{
+    e.preventDefault()
+    if (apply && apply(new FormData(form))===false) return
+    $('modal').close()
+  }
+  $('modal').showModal()
+  return form
+}
+function numeric(label,name,value,min,max) {
+  return `<label>${label}<input type="number" name="${name}" value="${value}" min="${min}" max="${max}" required></label>`
+}
+function display(n) {
+  const s=doc.sides[n]
+  dialog(names[n]+' display',`
+    <label>Display<select id="type"><option>nice!view</option><option>OLED</option><option>Custom</option></select></label>
+    <div class="row">${numeric('Width (px)','w',s.w,16,400)}${numeric('Height (px)','h',s.h,16,400)}</div>
+    <label>Keyboard role<select name="central"><option value="0">Left central · Right peripheral</option><option value="1">Right central · Left peripheral</option></select></label>
+    <p id="reflow"></p>`,data=>{
+      change(()=>{
+        fit(s,Number(data.get('w')),Number(data.get('h')))
+        active=n
+        doc.central=Number(data.get('central'))
+        zoom=0
+      })
+    })
+  const {w,h,central}=$('form').elements
+  central.value=doc.central
+  $('type').value=displayName(s)
+  function reflow() {
+    const removed=fit(structuredClone(s),Number(w.value),Number(h.value))
+    $('reflow').textContent=removed.length?'Too large and will be removed: '+removed.map(i=>title(i.key)).join(', '):
+      'Resizing scales the animation, shrinks an image that no longer fits and moves widgets proportionally. Check for overlaps.'
+  }
+  $('type').onchange=()=>{
+    const preset=presets[$('type').value]
+    if (preset) [w.value,h.value]=preset
+    else w.focus()
+    reflow()
+  }
+  w.oninput=h.oninput=()=>{$('type').value='Custom';reflow()}
+  reflow()
+}
+
+for (const n of [0,1]) {
+  const screen=$('screen'+n)
+  $('select'+n).onclick=()=>select(n)
+  $('preset'+n).onclick=()=>display(n)
+  screen.ondragover=e=>{
+    if (!e.dataTransfer.types.includes('application/x-zmk-display-designer')) return
+    e.preventDefault()
+    $('device'+n).classList.add('drop')
+  }
+  screen.ondragleave=()=>$('device'+n).classList.remove('drop')
+  screen.ondrop=e=>{
+    e.preventDefault()
+    $('device'+n).classList.remove('drop')
+    const id=e.dataTransfer.getData('application/x-zmk-display-designer')
+    const r=screen.getBoundingClientRect()
+    const point={x:(e.clientX-r.left)*doc.sides[n].w/r.width,y:(e.clientY-r.top)*doc.sides[n].h/r.height}
+    if (stillOf(id)) addImage(n,still(stillOf(id),doc.sides[n]),point)
+    else if (Object.hasOwn(widgets,id) || Object.hasOwn(effects,id)) add(n,id,point)
+  }
+  screen.onpointerdown=e=>{
+    if (e.button!==0 || drag) return
+    const box=e.target.closest('.box')
+    const dir=e.target.dataset.dir
+    select(n,box?.dataset.key)
+    if (!box) return
+    e.preventDefault()
+    screen.setPointerCapture(e.pointerId)
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY,dir,before:structuredClone(doc),start:{...current()},screen}
+  }
+  screen.onpointermove=e=>{
+    if (drag?.id!==e.pointerId || drag.screen!==screen) return
+    const {dir,start}=drag, s=side(), i=current()
+    const dx=Math.round((e.clientX-drag.x)*s.w/screen.clientWidth)
+    const dy=Math.round((e.clientY-drag.y)*s.h/screen.clientHeight)
+    if (snapping && !e.altKey) {
+      const box={...start}
+      if (dir?.[0]==='n') {box.y+=dy;box.h-=dy} else if (dir) box.h+=dy
+      if (dir?.[1]==='w') {box.x+=dx;box.w-=dx} else if (dir) box.w+=dx
+      if (!dir) {box.x+=dx;box.y+=dy}
+      const snapped=snap({x:box.x,y:box.y,w:box.w,h:box.h},s.items.filter(o=>o!==i),s,{mode:dir ?? 'move'})
+      for (const p of 'xywh') i[p]=snapped[p]
+      guides(screen,snapped.guides,s)
+    } else {
+      guides(screen,[],s)
+      if (dir) {
+        if (dir[0]==='n') {
+          i.y=clamp(start.y+dy,0,start.y+start.h-8)
+          i.h=start.h+start.y-i.y
+        } else i.h=clamp(start.h+dy,8,s.h-i.y)
+        if (dir[1]==='w') {
+          i.x=clamp(start.x+dx,0,start.x+start.w-8)
+          i.w=start.w+start.x-i.x
+        } else i.w=clamp(start.w+dx,8,s.w-i.x)
+      } else {
+        i.x=clamp(start.x+dx,0,s.w-i.w)
+        i.y=clamp(start.y+dy,0,s.h-i.h)
+      }
+    }
+    bounds(screen.querySelector('.selected'),i,s)
+    for (const p of 'xywh') $('field-'+p).value=i[p]
+    draw()
+  }
+  screen.onlostpointercapture=e=>{
+    if (drag?.id===e.pointerId) {
+      const {before}=drag
+      drag=null
+      guides(screen,[],side())
+      commit(before)
+    }
+  }
+}
+$('undo').onclick=()=>restore(history,future)
+$('redo').onclick=()=>restore(future,history)
+$('grid').onclick=()=>{$('grid').setAttribute('aria-pressed',grid=!grid);scale()}
+$('snap').onclick=()=>$('snap').setAttribute('aria-pressed',snapping=!snapping)
+$('kbview').onclick=()=>{
+  keyboardView=!keyboardView
+  try { localStorage.setItem(viewKey,keyboardView?'1':'0') } catch {}
+  zoom=0
+  scale()
+}
+$('zoom').onclick=()=>{zoom=0;scale()}
+for (const id of ['plus','minus']) $(id).onclick=()=>{
+  zoom=clamp(Number($('zoom').dataset.scale)*100*(id==='plus'?1.25:.8),15,1600)/100
+  scale()
+}
+function play() {
+  $('play').classList.toggle('paused',!playing)
+  $('play').innerHTML=playing?icon('pause')+'Live':icon('play')+'Play'
+}
+$('play').onclick=()=>{playing=!playing;play()}
+$('sim').onclick=()=>{
+  const s=simulation
+  dialog('Simulated signals',`
+    <div class="row">${numeric('WPM','wpm',s.wpm,0,180)}<label>Layer · <output id="layer-name"></output><input type="number" name="layer" value="${s.layer}" min="0" max="99" required></label></div>
+    <div class="row">${numeric('Battery %','battery',s.battery,0,100)}${numeric('BT profile','profile',s.profile,1,5)}</div>
+    <label class="line">Use my typing<input name="typing" type="checkbox" ${s.typing?'checked':''}></label>
+    <label class="line">Vary typing speed<input name="auto" type="checkbox" ${s.auto?'checked':''}></label>
+    <label class="line">Bluetooth connected<input name="link" type="checkbox" ${s.link?'checked':''}></label>
+    <div class="row">${['Ctrl','Shift','Alt','GUI'].map((m,j)=>`<label>${m}<input type="checkbox" name="mod" value="${1<<j}" ${s.mods&(1<<j)?'checked':''}></label>`).join('')}</div>
+    <p>These sample values drive the browser preview only. With “Use my typing”, typing on this page sets the speed and modifiers while you type.</p>`,data=>{
+      for (const k of ['wpm','layer','battery','profile']) simulation[k]=Number(data.get(k))
+      simulation.typing=data.has('typing')
+      simulation.auto=data.has('auto')
+      simulation.link=Number(data.has('link'))
+      simulation.mods=data.getAll('mod').reduce((a,b)=>a+Number(b),0)
+      draw()
+    })
+  const layer=$('form').elements.layer
+  layer.oninput=()=>$('layer-name').textContent=layerName(Number(layer.value))
+  layer.oninput()
+}
+$('help').onclick=()=>dialog('ZMK Display Designer',`
+  <p>Pick your keyboard with the button at the top left. Select Left or Right, then click a library tile or drag it to the display. Each side has one animation slot for an animation or an image. Choosing another effect keeps its bounds.</p>
+  <p>Images: pick one from the gallery, upload a picture (converted to 1 bit in your browser) or draw your own. Edit image in the inspector opens the pixel editor.</p>
+  <p>Drag any item. Drag the corners of an animation to resize it. Items snap to the display and to each other; hold Alt while dragging, or switch off the magnet, to place freely. Select covered items in Layers. Widgets draw over the animation in the order shown. Battery and Layer have styles in the inspector.</p>
+  <p>Arrows move one pixel, Shift moves five. Delete removes. Space pauses. Use ⌘/Ctrl Z to undo and Shift Z with the same modifier to redo. While you are typing, Space and Backspace count as typing instead.</p>
+  <p>Typing on the page drives the WPM and Modifiers widgets live; the readout below the displays says live or simulated. The keyboard button shows both halves at real size, with the keys you press lit.</p>
+  <p>Use the display buttons for resolution and roles. Sync labels mark simulated central data unavailable on a peripheral. Save design downloads the design as JSON. Export firmware picks keyboard, controller and keymap and downloads a zmk-config folder that GitHub Actions builds into .uf2 files.</p>
+  <p>Widget concepts and performance guidance from Marcos Chow Castro’s zmk-nice-oled. Original sprites and shared C renderers.</p>`)
+$('search').oninput=library
+for (const id of ['effects','widgets','images']) $(id).onclick=()=>{
+  tab=id
+  $('search').value=''
+  library()
+  $('catalog').scrollTop=0
+}
+$('name').onchange=e=>change(()=>doc.name=plainName(e.target.value).trim()||'Untitled')
+$('name').onkeydown=e=>{if(e.key==='Enter') e.target.blur()}
+function download(data,type,suffix) {
+  const a=document.createElement('a')
+  a.href=URL.createObjectURL(new Blob([data],{type}))
+  a.download=(doc.name.replace(/[^\w -]/g,'').trim()||'design')+suffix
+  a.click()
+  setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+}
+$('save').onclick=()=>download(JSON.stringify(doc,null,2),'application/json','.json')
+$('modal').onclose=()=>$('modal').classList.remove('wide')
+
+// Keyboard and controller selects, shared by the Keyboard and Export dialogs.
+const hardwareFields='<label>Keyboard<select id="keyboard"></select></label><label>Controller<select id="controller"></select></label><p id="tested"></p>'
+function choose(select,entries,value,set,after) {
+  select.replaceChildren(...entries.map(([v,text])=>new Option(text,v)))
+  select.value=value
+  select.onchange=()=>{change(()=>set(select.value));after()}
+}
+function hardwareSelects(after=()=>{}) {
+  const tested=()=>{
+    const untested=[['keyboards',doc.build.keyboard],['controllers',doc.build.controller]].some(([l,id])=>!find(l,id)?.verified)
+    $('tested').innerHTML=`<span class="badge ${untested?'warn':'ok'}">${untested?'Untested combination':'Build-tested'}</span>`
+  }
+  for (const list of ['keyboards','controllers']) {
+    const k=list.slice(0,-1)
+    choose($(k),hardware[list].map(e=>[e.id,e.name+(e.verified?'':' · untested')]),doc.build[k],v=>doc.build[k]=v,()=>{tested();after()})
+  }
+  tested()
+}
+function board() {
+  dialog('Keyboard',`<p>Pick the keyboard and controller you build for. The keyboard view and the firmware export use them.</p>
+    ${hardwareFields}<p class="note">You can change this later here or in Export firmware.</p>`)
+  hardwareSelects()
+}
+$('board').onclick=board
+
+$('export').onclick=()=>{
+  let shown='config/@_left.conf', keymap=doc.build.keymap
+  const field=(id,text,placeholder)=>`<label>${text}<input id="${id}" placeholder="${placeholder}" autocomplete="off" spellcheck="false"><span class="warn" id="${id}-why" hidden></span></label>`
+  const form=dialog('Export firmware',`<div class="export-grid"><div>
+      <h3>Hardware</h3>
+      ${hardwareFields}
+      ${[0,1].map(n=>`<div class="line">${names[n]} display<span class="mini">${displayName(doc.sides[n])} · ${doc.sides[n].w}×${doc.sides[n].h}</span></div>`).join('')}
+      <p class="note">Change a display with the button under it in the editor.</p>
+      <h3>Keymap</h3>
+      <label>Keymap<select id="keymap"></select></label>
+      <div class="stack" id="fork"><div class="line">Use a fork<span class="mini">optional</span></div>
+        ${field('fork-repo','Repository','owner/miryoku_zmk')}${field('fork-revision','Revision','main')}
+        <p class="note">Leave the repository empty for upstream Miryoku.</p></div>
+      <div class="stack" id="remote-group">${field('remote-repo','Repository','owner/zmk-config')}${field('remote-revision','Revision','main')}${field('remote-path','Keymap path','')}</div>
+      <p class="warn" id="pending" hidden></p>
+    </div><div>
+      <div class="line"><h3>Files</h3><button type="button" id="copy">${icon('copy')}Copy</button></div>
+      <div class="files" id="files"></div>
+      <pre class="code" id="code"></pre>
+    </div></div>
+    <div id="warnings"></div>
+    <p class="note">Upload the folder to a GitHub repository and GitHub Actions builds the .uf2 files. The README inside the zip has the details.</p>`,
+    ()=>download(zip(files(doc)),'application/zip','-zmk-config.zip'),'Download zmk-config.zip')
+  $('modal').classList.add('wide')
+  const build=()=>doc.build
+  hardwareSelects(preview)
+  const miryokuFields=Object.entries(miryokuOptions).map(([k,{label,fallback,values}])=>{
+    const field=document.createElement('label'), select=document.createElement('select')
+    field.append(label,select)
+    select.dataset.miryoku=k
+    choose(select,[['','Default ('+fallback+')'],...values.map(v=>[v,v])],build().miryoku[k],v=>build().miryoku[k]=v,preview)
+    return field
+  })
+  $('keymap').parentElement.after(...miryokuFields)
+  $('keymap').replaceChildren(...Object.entries(keymaps).map(([v,text])=>new Option(text,v)))
+  $('keymap').value=keymap
+  const inputs={'fork-repo':build().fork.repo,'fork-revision':build().fork.revision,
+    'remote-repo':build().remote.repo,'remote-revision':build().remote.revision,'remote-path':build().remote.path}
+  for (const [id,value] of Object.entries(inputs)) $(id).value=value
+  const why={repo:'Use owner/name, for example manna-harbour/miryoku_zmk.',
+    revision:'Use a branch, tag or commit: letters, digits and . _ - /.',
+    path:'Use a relative path to a .keymap file, for example config/corne.keymap.'}
+  // An empty field is never marked; a filled field that does not fit its format is.
+  function check(id,valid,kind) {
+    const value=$(id).value.trim(), ok=valid(value)
+    $(id).setAttribute('aria-invalid',value!=='' && !ok)
+    $(id+'-why').hidden=value==='' || ok
+    $(id+'-why').textContent=why[kind]
+    return ok
+  }
+  // Pending input lives in the dialog; the design only takes a group once all of it is valid.
+  function apply() {
+    const v=id=>$(id).value.trim()
+    const forkRepo=v('fork-repo')
+    const repoOk=forkRepo==='' || check('fork-repo',validRepo,'repo')
+    const revisionOk=check('fork-revision',forkRepo==='' ? ()=>true : validRevision,'revision')
+    $('fork-revision').disabled=forkRepo===''
+    const forkOk=repoOk && revisionOk
+    const remoteOk=[check('remote-repo',validRepo,'repo'),check('remote-revision',validRevision,'revision'),check('remote-path',validKeymapPath,'path')].every(Boolean)
+    change(()=>{
+      if (keymap!=='repo') build().keymap=keymap
+      if (forkOk) build().fork={repo:forkRepo,revision:forkRepo?v('fork-revision'):''}
+      if (remoteOk) build().remote={repo:v('remote-repo'),revision:v('remote-revision'),path:v('remote-path')}
+      if (keymap==='repo' && remoteOk) build().keymap='repo'
+    })
+    const pending=keymap==='repo' && !remoteOk ? 'Enter the repository, revision and keymap path to use a keymap from GitHub.'
+      : keymap==='miryoku' && !forkOk ? 'Complete the fork, or clear its repository to use upstream Miryoku.' : ''
+    $('pending').textContent=pending
+    $('pending').hidden=!pending
+    form.querySelector('.primary').disabled=!!pending
+    preview()
+  }
+  $('keymap').onchange=()=>{keymap=$('keymap').value;apply()}
+  for (const id of Object.keys(inputs)) $(id).oninput=apply
+  function preview() {
+    const kb=build().keyboard, out=files(doc)
+    $('remote-path').placeholder='config/'+kb+'.keymap'
+    const order=['_left.conf','_right.conf','.conf','.keymap'].map(e=>'config/'+kb+e)
+      .concat('build.yaml','config/west.yml','.github/workflows/build.yml','README.md','design.json')
+    const paths=[...new Set([...order,...Object.keys(out)])].filter(p=>p in out)
+    const generic=p=>p.replace('config/'+kb,'config/@')
+    if (!paths.some(p=>generic(p)===shown)) shown=generic(paths[0])
+    $('files').replaceChildren(...paths.map(p=>{
+      const button=document.createElement('button')
+      button.type='button'
+      button.textContent=p
+      button.setAttribute('aria-pressed',generic(p)===shown)
+      button.onclick=()=>{shown=generic(p);preview()}
+      return button
+    }))
+    $('code').textContent=out[paths.find(p=>generic(p)===shown)]
+    for (const field of miryokuFields) field.hidden=keymap!=='miryoku'
+    $('fork').hidden=keymap!=='miryoku'
+    $('remote-group').hidden=keymap!=='repo'
+    const n=1-doc.central
+    const needs=doc.sides[n].items.filter(i=>remote(i,n)).map(i=>title(i.key))
+    const notes=warnings(doc).concat(needs.length?names[n]+' is the peripheral and shows dashes for '+needs.join(', ')+': it gets no data from the central half.':[])
+    $('warnings').replaceChildren(...notes.map(text=>{
+      const div=document.createElement('div')
+      div.className='warn'
+      div.textContent=text
+      return div
+    }))
+  }
+  $('copy').onclick=()=>navigator.clipboard.writeText($('code').textContent)
+    .then(()=>toast('Copied'),()=>toast('Copy failed. Select the text and copy it by hand.'))
+  apply()
+}
+$('open').onclick=()=>$('file').click()
+$('file').onchange=async e=>{
+  const file=e.target.files[0]
+  e.target.value=''
+  if (!file) return
+  try {
+    // A design with images is larger than one without: 400x400 px of bits is 40 KB of hex.
+    if (file.size>262144) throw Error()
+    const imported=validate(JSON.parse(await file.text()))
+    vetSources(imported,vetted=>{
+      change(()=>{doc=vetted;active=0;key=null;zoom=0})
+      toast('Design opened')
+    })
+  } catch {toast('Invalid design. Open a ZMK Display Designer JSON file up to 256 KiB.')}
+}
+/**
+ * A shared design can name repositories whose code is compiled into the firmware and runs in
+ * the user's GitHub Actions build. Asks before keeping them; Remove (and Escape) clears them.
+ */
+function vetSources(imported,open) {
+  const {fork,remote}=imported.build
+  const sources=[['Miryoku fork',fork],['Keymap repository',remote]].filter(([,s])=>s.repo)
+  if (!sources.length) return open(imported)
+  let keep=false
+  dialog('Code from other repositories',`<p>This design builds its firmware with code from:</p><ul id="sources"></ul>
+    <p>That code is compiled into your firmware and runs during your GitHub Actions build. Keep these repositories only if you trust them.</p>`,
+    ()=>{keep=true},'Keep')
+  $('sources').replaceChildren(...sources.map(([kind,{repo,revision}])=>{
+    const li=document.createElement('li')
+    li.textContent=kind+': '+repo+' at '+(revision||'(no revision)')
+    return li
+  }))
+  $('cancel').textContent='Remove'
+  $('cancel').focus()
+  $('modal').addEventListener('close',()=>{
+    if (!keep) {
+      const build=imported.build
+      build.fork={repo:'',revision:''}
+      build.remote={repo:'',revision:'',path:''}
+      if (build.keymap==='repo') build.keymap='default'
+    }
+    open(validate(imported))
+  },{once:true})
+}
+
+function light(code,on) {
+  halves.forEach((m,n)=>{
+    const index=keyForCode(m,code)
+    if (index>=0) $('device'+n).querySelector('.kb-key[data-key="'+index+'"]')?.classList.toggle('on',on)
+  })
+}
+function unlight() {
+  held=0
+  all('.kb-key.on').forEach(k=>k.classList.remove('on'))
+}
+document.addEventListener('keydown',e=>{
+  if (drag || $('modal').open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return
+  const now=performance.now(), typing=simulation.typing && !meter.idle(now)
+  if (simulation.typing) {
+    held=modifierBits(e)
+    light(e.code,true)
+  }
+  // Space and Backspace are shortcuts only while you are not typing.
+  const typed=typing && ['Space','Backspace'].includes(e.code)
+  if ((e.ctrlKey||e.metaKey) && e.key.toLowerCase()==='z') {
+    e.preventDefault()
+    $(e.shiftKey?'redo':'undo').click()
+  } else if (!typed && e.code==='Space' && e.target.tagName!=='BUTTON') {
+    e.preventDefault()
+    $('play').click()
+  } else if (!typed && current() && ['Delete','Backspace'].includes(e.key)) {
+    e.preventDefault()
+    remove()
+  } else if (current() && e.key.startsWith('Arrow')) {
+    e.preventDefault()
+    const k=['ArrowLeft','ArrowRight'].includes(e.key)?'x':'y'
+    const d=['ArrowLeft','ArrowUp'].includes(e.key)?-1:1
+    const i=current(), size=k==='x'?'w':'h'
+    change(()=>i[k]=clamp(i[k]+d*(e.shiftKey?5:1),0,side()[size]-i[size]))
+  } else if (simulation.typing && counts(e)) {
+    if (typed) e.preventDefault()
+    meter.press(now)
+  }
+  if (!playing) draw()
+})
+document.addEventListener('keyup',e=>{
+  held=modifierBits(e)
+  light(e.code,false)
+})
+addEventListener('blur',unlight)
+let hover=null
+let last=performance.now()
+function tick(now) {
+  if (playing && !document.hidden) {
+    time+=Math.min(now-last,100)
+    draw()
+    if (hover) hover(time)
+  }
+  last=now
+}
+library()
+refresh()
+play()
+new ResizeObserver(scale).observe($('stage'))
+setInterval(()=>tick(performance.now()),40)
+if (firstVisit) {
+  persist()
+  board()
+}

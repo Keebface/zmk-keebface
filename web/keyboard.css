@@ -1,0 +1,11 @@
+/* Keyboard half top view (web/keyboard.js), drawn like the rest of the blueprint: hairlines in the
+   half's colour (.device sets --ink and --ink-soft), construction lines in --draft, no glow. */
+.kb-half{display:block;overflow:visible;color:var(--ink,var(--accent))}
+.kb-half *{vector-effect:non-scaling-stroke}
+.kb-case{fill:color-mix(in srgb,var(--ink,var(--accent)) 3%,transparent);stroke:var(--ink,var(--accent));stroke-width:1px;stroke-linejoin:miter}
+.kb-key{fill:none;stroke:var(--ink-soft,var(--line));stroke-width:1px;transition:fill .2s ease-out}
+.kb-key.on{fill:var(--ink,var(--accent));stroke:var(--ink,var(--accent));transition-duration:0s}
+.kb-ctrl-body{fill:none;stroke:var(--draft,var(--line));stroke-width:1px;stroke-dasharray:4 3}
+.kb-usb{fill:none;stroke:var(--draft,var(--line));stroke-width:1px}
+.kb-pin{fill:none;stroke:var(--draft,var(--line));stroke-width:1px}
+@media (prefers-reduced-motion:reduce){.kb-key{transition:none}}
