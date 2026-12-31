@@ -3,7 +3,7 @@
  * Three copies of a design exist, each owned by one context:
  *   frame    the frame being received            (USB serial callback)
  *   pending  the last valid design not yet shown (handed over under `handover`)
- *   shown    the design on screen                (display thread; `shown_lock` for saving)
+ *   shown    the design on screen                (display thread; `shown_lock` for readers)
  *
  * SPDX-License-Identifier: MIT */
 #include <zephyr/device.h>
@@ -23,6 +23,7 @@ BUILD_ASSERT(PANIM_SCREEN_W <= 255 && PANIM_SCREEN_H <= 255, "Live mode supports
 
 #define BLOB_MAX PANIM_DESIGN_MAX(PANIM_SCREEN_W, PANIM_SCREEN_H)
 #define SETTING "panim/design"
+#define STORE_INTERVAL_MS 2000
 
 static const struct device *const uart = DEVICE_DT_GET(DT_CHOSEN(panim_live_uart));
 
@@ -48,8 +49,8 @@ static void offer(const uint8_t *blob, uint16_t len) {
     K_SPINLOCK(&handover) {
         if (len) memcpy(pending, blob, len);
         pending_len = len;
+        atomic_set(&has_pending, 1);
     }
-    atomic_set(&has_pending, 1);
 }
 
 /* Flash writes and large replies are slow, so they run on the system work queue. */
@@ -57,21 +58,41 @@ static void store(struct k_work *work);
 static K_WORK_DEFINE(store_work, store);
 static atomic_t store_type;
 
-/* Answers GET with the design on screen. The USB serial driver drops bytes once its buffer
+/* Work queue only: a reply being built, or the blob being stored. */
+static uint8_t body[1 + BLOB_MAX];
+
+/* Copies the newest design to `out`: the one waiting for the display thread, or else the one on
+ * screen. A design counts from the moment SET was acknowledged, also when the display has not
+ * drawn it yet. Returns its size; 0 means the built-in design. */
+static size_t latest(uint8_t *out) {
+    size_t len = 0;
+    bool waiting = false;
+    k_mutex_lock(&shown_lock, K_FOREVER);
+    K_SPINLOCK(&handover) {
+        if (atomic_get(&has_pending)) {
+            waiting = true;
+            len = pending_len;
+            memcpy(out, pending, len);
+        }
+    }
+    if (!waiting) {
+        len = shown_len;
+        memcpy(out, shown, len);
+    }
+    k_mutex_unlock(&shown_lock);
+    return len;
+}
+
+/* Answers GET with the newest design. The USB serial driver drops bytes once its buffer
  * (1 KB by default) is full, so a large blob leaves in steps. */
 static void report(void) {
-    static uint8_t body[1 + BLOB_MAX], out[sizeof(body) + PANIM_WIRE_OVERHEAD];
-    size_t len;
-    k_mutex_lock(&shown_lock, K_FOREVER);
-    if (shown_len) {
-        memcpy(body + 1, shown, shown_len);
-        len = shown_len;
-    } else {
+    static uint8_t out[sizeof(body) + PANIM_WIRE_OVERHEAD];
+    size_t len = latest(body + 1);
+    if (!len) {
         struct panim_design built_in;
         panim_default_design(&built_in);
         len = panim_design_encode(&built_in, body + 1);
     }
-    k_mutex_unlock(&shown_lock);
     if (!len) {
         reply_status(PANIM_WIRE_GET, PANIM_WIRE_FAILED);
         return;
@@ -92,12 +113,14 @@ static void store(struct k_work *work) {
     }
     int err = -ENOTSUP;
 #if IS_ENABLED(CONFIG_SETTINGS)
-    if (type == PANIM_WIRE_RESET) {
-        err = settings_delete(SETTING);
+    /* Every write wears the flash and holds up this queue, so a host cannot write in a loop. */
+    static int64_t written_at = -STORE_INTERVAL_MS;
+    if (k_uptime_get() - written_at < STORE_INTERVAL_MS) {
+        err = -EBUSY;
     } else {
-        k_mutex_lock(&shown_lock, K_FOREVER);
-        err = shown_len ? settings_save_one(SETTING, shown, shown_len) : settings_delete(SETTING);
-        k_mutex_unlock(&shown_lock);
+        size_t len = type == PANIM_WIRE_RESET ? 0 : latest(body);
+        err = len ? settings_save_one(SETTING, body, len) : settings_delete(SETTING);
+        written_at = k_uptime_get();
     }
 #endif
     reply_status(type, err ? PANIM_WIRE_FAILED : PANIM_WIRE_OK);
@@ -156,9 +179,11 @@ void panim_live_start(void) {
 }
 
 bool panim_live_take(struct panim_design *design) {
-    if (!atomic_cas(&has_pending, 1, 0)) return false;
+    if (!atomic_get(&has_pending)) return false;
+    /* The lock comes first, so latest() never sees a design that is neither waiting nor shown. */
     k_mutex_lock(&shown_lock, K_FOREVER);
     K_SPINLOCK(&handover) {
+        atomic_set(&has_pending, 0);
         memcpy(shown, pending, pending_len);
         shown_len = pending_len;
     }
