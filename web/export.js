@@ -23,6 +23,10 @@ const liveOverlay = `/ { chosen { panim,live-uart = &panim_live_uart; }; };
 };
 `
 
+/** Labels of the Miryoku options set away from their default while a fork is the Miryoku source. */
+export const forkOverrides = ({keymap, fork, miryoku}) => keymap === 'miryoku' && fork.repo
+  ? Object.keys(miryokuOptions).filter(k => miryoku[k]).map(k => miryokuOptions[k].label) : []
+
 /** True for a full 40-character commit hash, the only revision that cannot move. */
 export const fullCommit = revision => /^[0-9a-f]{40}$/i.test(revision)
 
@@ -183,6 +187,11 @@ jobs:
           'pin a full 40-character commit hash to build exactly what you reviewed.')
       }
     }
+    // The generated keymap includes the fork's custom_config.h before these options, so both can apply.
+    const overrides = forkOverrides(build)
+    if (overrides.length) out.push('The Miryoku fork ' + build.fork.repo + ' can set its own options in custom_config.h. ' +
+      'Your choice for ' + overrides.join(', ') + ' may then have no effect: check the fork, or set ' +
+      (overrides.length > 1 ? 'these options' : 'this option') + ' back to default.')
     if (build.keymap === 'own') out.push('Copy your own ' + shield(build) + '.keymap into the config folder before building.')
     return out
   }

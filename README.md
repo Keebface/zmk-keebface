@@ -113,7 +113,11 @@ lines in it. Live mode builds, but has not run on a keyboard.
 - **Miryoku**: includes [Miryoku](https://github.com/manna-harbour/miryoku)
   from upstream `manna-harbour/miryoku_zmk` at a pinned revision. Selects set
   the base, extra and tap layer alphas, navigation, clipboard keys and layer
-  thumbs. Each select defaults to the Miryoku default.
+  thumbs. Each select defaults to the Miryoku default. A fork can be given
+  as repository and revision instead of upstream. A fork can set these
+  options itself in its `custom_config.h`, which the generated keymap
+  includes before the options of the selects. The dialog and the generated
+  README then warn that a select away from its default may have no effect.
 - **Own keymap**: copy your `.keymap` file into the `config` folder before
   building.
 

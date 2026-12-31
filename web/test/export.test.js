@@ -1,6 +1,6 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {exporter} from '../export.js'
+import {exporter, forkOverrides} from '../export.js'
 import {editorModel} from '../model.js'
 import * as fx from './fixtures.js'
 
@@ -621,5 +621,54 @@ describe('live mode', () => {
     const saved = JSON.parse(files(live())['design.json'])
 
     assert.equal(editorModel(fx.widgets(), fx.effects(), fx.hardware()).validate(saved).build.live, true)
+  })
+})
+
+describe('Miryoku options next to a fork', () => {
+  const fork = {repo:'someone/my_miryoku', revision:'v1'}
+
+  it('are none when every option is at its default', () => {
+    assert.deepEqual(forkOverrides(miryokuBuild({}, {fork})), [])
+  })
+
+  it('are none without a fork', () => {
+    assert.deepEqual(forkOverrides(miryokuBuild({alphas:'QWERTY'})), [])
+  })
+
+  it('are none when Miryoku is not the keymap, whatever is stored', () => {
+    assert.deepEqual(forkOverrides(miryokuBuild({alphas:'QWERTY'}, {fork, keymap:'default'})), [])
+  })
+
+  it('are the labels of the changed options, in dialog order', () => {
+    assert.deepEqual(forkOverrides(miryokuBuild({layers:'Flip', alphas:'QWERTY'}, {fork})),
+      ['Base layer alphas', 'Layer thumbs'])
+  })
+
+  it('warn that one changed option may have no effect', () => {
+    const doc = fx.design({build:miryokuBuild({nav:'vi'}, {fork})})
+
+    assert.equal(warnings(doc).at(-1), 'The Miryoku fork someone/my_miryoku can set its own options in custom_config.h. ' +
+      'Your choice for Navigation may then have no effect: check the fork, or set this option back to default.')
+  })
+
+  it('warn about several changed options together', () => {
+    const doc = fx.design({build:miryokuBuild({nav:'vi', clipboard:'Mac'}, {fork})})
+
+    assert.ok(warnings(doc).at(-1).includes(
+      'Your choice for Navigation, Clipboard keys may then have no effect: check the fork, or set these options back to default.'))
+  })
+
+  it('do not warn for a fork with every option at its default', () => {
+    assert.equal(warnings(fx.design({build:miryokuBuild({}, {fork})})).some(w => w.includes('custom_config.h')), false)
+  })
+
+  it('do not warn for upstream Miryoku with changed options', () => {
+    assert.deepEqual(warnings(fx.design({build:miryokuBuild({alphas:'QWERTY'})})), [])
+  })
+
+  it('reach the README checklist, escaped', () => {
+    const readme = files(fx.design({build:miryokuBuild({nav:'vi'}, {fork})}))['README.md']
+
+    assert.ok(readme.includes('- The Miryoku fork someone/my\\_miryoku can set its own options in custom\\_config.h. Your choice for Navigation'))
   })
 })
