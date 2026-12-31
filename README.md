@@ -195,6 +195,32 @@ The [previews](docs/previews) show the default 30 × 80 animation area enlarged
 4×. The 18 effects from Double helix through Shoal loop every 80 frames
 (10 seconds at the default 8 fps).
 
+### Still image
+
+`CONFIG_ZMK_PANIM_EFFECT_IMAGE=y` takes the place of an effect and shows a
+fixed 1-bit bitmap from `CONFIG_ZMK_PANIM_IMAGE_DATA`. The image is
+`CONFIG_ZMK_PANIM_WIDTH` × `CONFIG_ZMK_PANIM_HEIGHT` pixels. The data format
+is:
+
+- one bit per pixel, row by row from the top left in portrait orientation;
+- the most significant bit of each byte first;
+- rows are not padded to a byte boundary, only the final byte is padded with
+  zero bits;
+- written as lowercase hex, two characters per byte.
+
+A set bit is a lit pixel. Missing or invalid characters count as unlit. A
+68 × 160 image needs 2720 characters. An 8 × 8 hollow square:
+
+```ini
+CONFIG_ZMK_PANIM_EFFECT_IMAGE=y
+CONFIG_ZMK_PANIM_WIDTH=8
+CONFIG_ZMK_PANIM_HEIGHT=8
+CONFIG_ZMK_PANIM_IMAGE_DATA="ff818181818181ff"
+```
+
+ZMK Display Designer writes these settings for an image placed in the
+animation slot of a half.
+
 ## Installation
 
 Add the module to `config/west.yml` of your zmk-config:
@@ -295,6 +321,31 @@ Each widget has an `_X` and `_Y` option: `BATTERY`, `LINK` (Bluetooth),
 graph), `MODS` (modifiers), `PUP` (pixel pup) and `CAT` (drum cat). See
 [Kconfig.layout](Kconfig.layout) and the examples in
 [examples/designer](examples/designer).
+
+Sizes are width × height in portrait pixels. A widget marked "central" needs
+data from the central half (see
+[Widgets on the peripheral](#widgets-on-the-peripheral)).
+
+| Widget | Option prefix | Size | Needs central | Styles |
+|--------|---------------|------|---------------|--------|
+| Battery | `ZMK_PANIM_BATTERY` | 30 × 10 | no | `PERCENT` (default): icon with percentage, 30 × 10. `ICON`: icon only, 16 × 10 |
+| Bluetooth | `ZMK_PANIM_LINK` | 12 × 14 | no | none |
+| Layer | `ZMK_PANIM_LAYER` | 30 × 12 | central | `NUMBER` (default): layer number, 30 × 12. `DOTS`: one dot per layer, up to 10, 29 × 11. `NAME`: layer name from the keymap, 30 × 12 |
+| BT profile | `ZMK_PANIM_PROFILE` | 14 × 12 | central | `NUMBER` (default): P and the profile number, 14 × 12. `DOTS`: one bar per profile, 27 × 7 |
+| Typing speed | `ZMK_PANIM_WPM` | 32 × 10 | central | none |
+| WPM graph | `ZMK_PANIM_GRAPH` | 32 × 16 | central | none |
+| Modifiers | `ZMK_PANIM_MODS` | 31 × 9 | central | none |
+| Pixel pup | `ZMK_PANIM_PUP` | 30 × 24 | central | none |
+| Drum cat | `ZMK_PANIM_CAT` | 30 × 24 | central | none |
+
+Select a style with `CONFIG_ZMK_PANIM_<WIDGET>_STYLE_<ID>=y`, for example
+`CONFIG_ZMK_PANIM_LAYER_STYLE_DOTS=y`. Without a style setting the widget uses
+its default style.
+
+The `NAME` style of the layer widget shows the `display-name` of the active
+layer from the keymap in an uppercase pixel font: up to four characters in
+the wide font, otherwise up to seven in a narrow font. A layer without a name
+shows its layer number.
 
 ## Tuning
 
