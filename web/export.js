@@ -83,13 +83,16 @@ export function exporter(widgets, hardware) {
       : {checkout:'miryoku_zmk', repo:'manna-harbour/miryoku_zmk', revision:hardware.miryoku.revision}
   }
 
+  /** The ZMK shield of the keyboard; several keyboards can share one (Corne 5 and Corne 6). */
+  const shield = build => find('keyboards',build.keyboard).shield || build.keyboard
+
   function miryokuKeymap(build) {
     const defines = Object.keys(miryokuOptions).filter(k => build.miryoku[k])
       .map(k => '#define MIRYOKU_' + k.toUpperCase() + '_' + build.miryoku[k].toUpperCase())
     // custom_config.h comes first, as in Miryoku's own keymaps: a fork keeps its customisations there.
     // Miryoku's build workflow defines the keyboard before it, and fork configs test it, so do the same.
     return ['// Miryoku, https://github.com/' + (build.fork.repo || 'manna-harbour/miryoku'),
-      '#define MIRYOKU_KEYBOARD_' + build.keyboard.toUpperCase().replace(/[^A-Z0-9]/g, '_'),
+      '#define MIRYOKU_KEYBOARD_' + shield(build).toUpperCase().replace(/[^A-Z0-9]/g, '_'),
       '#include "../miryoku_zmk/miryoku/custom_config.h"', ...defines,
       '#include "../miryoku_zmk/miryoku/mapping/' + find('keyboards',build.keyboard).mapping + '.h"',
       '#include "../miryoku_zmk/miryoku/miryoku.dtsi"'].join('\n') + '\n'
@@ -124,7 +127,7 @@ export function exporter(widgets, hardware) {
   }
 
   const shields = (doc, n) =>
-    [doc.build.keyboard + '_' + sideNames[n], ...(hardware.displays[displayName(doc.sides[n])]?.shields || [])].join(' ')
+    [shield(doc.build) + '_' + sideNames[n], ...(hardware.displays[displayName(doc.sides[n])]?.shields || [])].join(' ')
 
   // Controller ids are stable design-file values; the board is ZMK's build target for them.
   const buildYaml = doc => 'include:\n' + [0,1].map(n =>
@@ -166,7 +169,7 @@ jobs:
           'pin a full 40-character commit hash to build exactly what you reviewed.')
       }
     }
-    if (build.keymap === 'own') out.push('Copy your own ' + build.keyboard + '.keymap into the config folder before building.')
+    if (build.keymap === 'own') out.push('Copy your own ' + shield(build) + '.keymap into the config folder before building.')
     return out
   }
 
@@ -199,7 +202,7 @@ ${warnings(doc).length ? '\n## Check before building\n\n' + warnings(doc).map(w 
 
   /** Every file of the zmk-config folder, keyed by path. */
   function files(doc) {
-    const kb = doc.build.keyboard
+    const kb = shield(doc.build)
     const out = {
       'README.md': readme(doc),
       'build.yaml': buildYaml(doc),

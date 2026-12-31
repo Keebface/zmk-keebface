@@ -507,3 +507,36 @@ describe('README.md', () => {
     assert.ok(readme.endsWith('## Check before building\n\n- Copy your own corne.keymap into the config folder before building.\n'))
   })
 })
+
+describe('keyboards that share a ZMK shield', () => {
+  const corne5 = (build = {}) => fx.design({build:fx.build({keyboard:'corne5', ...build})})
+
+  it('name the config files after the shield, not the keyboard id', () => {
+    const paths = Object.keys(files(corne5()))
+
+    assert.ok(paths.includes('config/corne.conf') && paths.includes('config/corne_left.conf') &&
+      paths.includes('config/corne_right.conf'))
+    assert.equal(paths.some(path => path.includes('corne5')), false)
+  })
+
+  it('build the shield of the keyboard', () => {
+    assert.match(files(corne5())['build.yaml'], /shield: corne_left /)
+    assert.doesNotMatch(files(corne5())['build.yaml'], /corne5/)
+  })
+
+  it('define the Miryoku keyboard by its shield and write the keymap under the shield name', () => {
+    const keymap = files(corne5({keymap:'miryoku', miryoku:fx.noMiryoku()}))['config/corne.keymap']
+
+    assert.ok(lines(keymap).includes('#define MIRYOKU_KEYBOARD_CORNE'))
+  })
+
+  it('ask for an own keymap under the shield name', () => {
+    assert.ok(warnings(corne5({keymap:'own'})).some(w => w.includes('your own corne.keymap')))
+  })
+
+  it('keep the keyboard id as the shield when none is given', () => {
+    const doc = fx.design({build:fx.build({keyboard:'lily58'})})
+
+    assert.ok(Object.keys(files(doc)).includes('config/lily58_left.conf'))
+  })
+})

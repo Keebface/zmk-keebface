@@ -3,12 +3,11 @@
   "module": {"name": "zmk-peripheral-animations", "owner": "delneet", "revision": "main"},
   "miryoku": {"revision": "559aa4beae75cb3206ab411b7da2adb9665c6896"},
   "keyboards": [
-    {"id": "corne", "name": "Corne", "mapping": "42/corne", "verified": true},
+    {"id": "corne5", "name": "Corne 5 (5 columns)", "shield": "corne", "mapping": "42/corne", "verified": true},
+    {"id": "corne", "name": "Corne 6 (6 columns)", "mapping": "42/corne", "verified": true},
     {"id": "lily58", "name": "Lily58", "mapping": "58/lily58", "verified": true},
     {"id": "sofle", "name": "Sofle", "mapping": "60/sofle"},
-    {"id": "microdox", "name": "Microdox", "mapping": "36/minidox"},
-    {"id": "jorne", "name": "Jorne", "mapping": "44/jian"},
-    {"id": "elephant42", "name": "Elephant42", "mapping": "42/elephant42"}
+    {"id": "jorne", "name": "Jorne", "mapping": "44/jian"}
   ],
   "controllers": [
     {"id": "nice_nano_v2", "board": "nice_nano//zmk", "name": "nice!nano v2", "verified": true},

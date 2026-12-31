@@ -159,7 +159,7 @@ h2:after{content:"";flex:1;height:1px;min-width:12px;background:linear-gradient(
 .frame:after{inset:-7px;--mk:var(--line);--mo:0px;--ml:8px;background:var(--marks)}
 .active .frame:before{border-color:var(--ink-soft)}
 .active .frame:after{--mk:var(--ink)}
-.screen{position:relative;background:#060810;box-shadow:0 0 0 1px #00000080;touch-action:none}
+.screen{position:relative;background:#000;box-shadow:0 0 0 1px #00000080;touch-action:none}
 .active .screen{box-shadow:0 0 0 1px var(--ink-soft)}
 .screen canvas,.grid{display:block;width:100%;height:100%;image-rendering:pixelated}
 .grid{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,#ffffff22 1px,transparent 1px),linear-gradient(#ffffff22 1px,transparent 1px);background-size:var(--px) var(--px)}
@@ -302,7 +302,7 @@ form label .warn{font:12px "IBM Plex Sans",sans-serif;letter-spacing:0}
 /* Image dialogs: pixels on the left, controls on the right. */
 .image-grid{display:grid;grid-template-columns:auto minmax(220px,1fr);gap:22px;align-items:start}
 .pixels{display:grid;place-items:center;min-width:160px;min-height:200px;max-height:calc(100dvh - 200px);overflow:auto;padding:10px;background:var(--bg);border:1px solid var(--surface0)}
-.pixels canvas{display:block;image-rendering:pixelated;background:#060810;touch-action:none}
+.pixels canvas{display:block;image-rendering:pixelated;background:#000;touch-action:none}
 #paint{cursor:crosshair}
 .pixels .note{max-width:24ch;text-align:center}
 .stack .toolbar{flex-wrap:wrap;width:auto}

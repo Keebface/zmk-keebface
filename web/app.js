@@ -14,7 +14,8 @@ const all = selector => [...document.querySelectorAll(selector)]
 const storageKey='zmk-display-designer-v2'
 const viewKey='zmk-display-designer-keyboard-view'
 const names=['Left','Right']
-const inks=['#9ce4ff','#dfbdff']
+// Both displays are monochrome: white pixels on black, as on the keyboard.
+const inks=['#f5f5f5','#f5f5f5']
 const miryokuLayers=['Base','Extra','Tap','Button','Nav','Mouse','Media','Num','Sym','Fun']
 const json = async path => (await fetch(path)).json()
 const [widgets,effects,hardware,groups,stills,layouts]=await Promise.all(['./wasm/widgets.json','./wasm/effects.json',
@@ -32,7 +33,7 @@ const order = item => widgets[item.key]?.id ?? -1
 const find = (list,id) => hardware[list].find(e=>e.id===id)
 const history=[], future=[]
 let doc=initial(), active=1, key='saturn', tab='effects', zoom=0, grid=false, drag=null, snapping=true
-let keyboardView=false, halves=[null,null], shownSize=''
+let keyboardView=true, halves=[null,null], shownSize=''
 let playing=!matchMedia('(prefers-reduced-motion: reduce)').matches, time=0
 let simulation={wpm:72,layer:2,battery:86,profile:2,mods:3,link:1,auto:true,typing:true}
 const meter=typingMeter({now:()=>performance.now()})
@@ -48,7 +49,8 @@ function toast(message) {
 }
 let firstVisit=false
 try {
-  keyboardView=localStorage.getItem(viewKey)==='1'
+  // The keyboard around the displays is shown unless it was switched off.
+  keyboardView=localStorage.getItem(viewKey)!=='0'
   const local=localStorage.getItem(storageKey)
   firstVisit=!local
   if (local) doc=validate(JSON.parse(local))
@@ -176,7 +178,7 @@ function draw() {
       const canvas=sources[n].get(id)
       if (i.key===IMAGE) drawBits(canvas,i,inks[n])
       else paint(canvas,painted(i),time,inks[n],widgets[i.key],signal(i.key,time),layerLabel)
-      ctx.fillStyle=i.invert ? inks[n] : '#060810'
+      ctx.fillStyle=i.invert ? inks[n] : '#000'
       if (!i.invert) ctx.fillRect(i.x,i.y,i.w,i.h)
       ctx.drawImage(canvas,i.x,i.y)
     }

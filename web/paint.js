@@ -131,7 +131,7 @@ export function drawDialog(dialog,{w,h,bits,max,ink,heading},apply) {
     canvas.style.width=w*zoom+'px'
     canvas.style.height=h*zoom+'px'
     const ctx=canvas.getContext('2d')
-    ctx.fillStyle='#060810'
+    ctx.fillStyle='#000'
     ctx.fillRect(0,0,canvas.width,canvas.height)
     ctx.fillStyle=ink
     for (let i=0;i<pixels.length;i++) if (pixels[i]) ctx.fillRect(i%w*cell,Math.floor(i/w)*cell,cell,cell)

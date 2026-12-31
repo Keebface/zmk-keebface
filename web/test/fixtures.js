@@ -20,6 +20,7 @@ export const hardware = () => ({
   miryoku: {revision:'abc123'},
   keyboards: [
     {id:'corne', name:'Corne', mapping:'42/corne', verified:true},
+    {id:'corne5', name:'Corne 5', shield:'corne', mapping:'42/corne', verified:true},
     {id:'lily58', name:'Lily58', mapping:'58/lily58'},
   ],
   controllers: [

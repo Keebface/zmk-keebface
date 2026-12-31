@@ -4,7 +4,7 @@
 Usage: scripts/build-layouts.py <path-to-zmk-checkout> [output.json]
 
 The designer draws a 2D top view of each keyboard half around its displays.
-ZMK (v0.3 and later) describes key positions in `zmk,physical-layout` device
+ZMK describes key positions in `zmk,physical-layout` device
 tree nodes; this script reads those for the keyboards in web/hardware.json,
 splits every layout into a left and a right half, and adds where the
 controller and the display sit. Those last two are hand-authored below from
@@ -55,8 +55,14 @@ KEYBOARDS = {
     "corne": {
         "layout": None,
         "controller": (650, 24),
-        "note": "6 column layout (the shield default); the 5 column layout "
-                "is the same board with the outer column removed.",
+        "note": "6 column layout (the shield default).",
+    },
+    # The same shield and board with the outer column removed.
+    "corne5": {
+        "shield": "corne",
+        "layout": "foostan_corne_5col_layout",
+        "controller": (550, 24),
+        "note": "5 column layout of the Corne shield.",
     },
     "lily58": {"layout": None, "controller": (650, 25), "note": ""},
     "sofle": {"layout": None, "controller": (650, 24),
@@ -66,10 +72,6 @@ KEYBOARDS = {
               "note": "Full layout (with the extra pinky key)."},
     "jian": {"layout": None, "controller": (750, 37),
              "note": "Full layout (with the extra pinky key)."},
-    # No physical layout in ZMK v0.3 and no source precise enough to draw
-    # one faithfully: the designer falls back to bare displays.
-    "microdox": None,
-    "elephant42": None,
 }
 
 NODE_RE = re.compile(
@@ -140,7 +142,7 @@ def key_mm(index, key):
 
 
 def build_keyboard(app, kb, spec):
-    layouts, chosen = shield_layouts(app, kb)
+    layouts, chosen = shield_layouts(app, spec.get("shield", kb))
     if not layouts:
         raise SystemExit(f"{kb}: no zmk,physical-layout found; set it to None")
     label = spec["layout"] or (chosen if chosen in layouts else
