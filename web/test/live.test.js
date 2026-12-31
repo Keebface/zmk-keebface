@@ -471,6 +471,46 @@ describe('link', () => {
     await assert.rejects(pending, /did not answer/)
   })
 
+  describe('after a request timed out', () => {
+    /** A keyboard that answers nothing by itself; the test delivers replies with transport.onData. */
+    async function timedOut(ask) {
+      const timers = manualTimers()
+      const {transport} = keyboard({silent:true})
+      const connection = link(transport, timers)
+      const first = ask(connection)
+      await Promise.resolve()
+      await Promise.resolve()
+      timers.fire()
+      await assert.rejects(first, /did not answer/)
+      return {transport, connection, timers}
+    }
+
+    it('does not take the late reply as the answer to the next request of that type', async () => {
+      const {transport, connection} = await timedOut(c => c.get())
+      const next = connection.get()
+      transport.onData(frame(request.get | REPLY, [0, ...blob()]))
+      await assert.rejects(next, /stopped answering/)
+    })
+
+    it('rejects later requests without sending them', async () => {
+      const {transport, connection, timers} = await timedOut(c => c.save())
+      await assert.rejects(connection.save(), /stopped answering/)
+      await assert.rejects(connection.set(blob()), /stopped answering/)
+      assert.deepEqual([transport.sent.map(bytes => bytes[2]), timers.count()], [[request.save], 0])
+    })
+
+    it('rejects the requests that were queued behind it', async () => {
+      let queued
+      const {transport} = await timedOut(c => {
+        const first = c.save()
+        queued = assert.rejects(c.hello(), /stopped answering/)
+        return first
+      })
+      await queued
+      assert.equal(transport.sent.length, 1)
+    })
+  })
+
   it('ignores an answer to another request and clears the timer on the right one', async () => {
     const timers = manualTimers()
     const transport = {onData: () => {}, async send() {

@@ -132,10 +132,12 @@ export function frameParser(onFrame, {capacity = 4096, now = Date.now} = {}) {
 /**
  * Talks to the keyboard over `transport`: {send(bytes) -> Promise, onData} where the transport
  * calls onData(bytes) for received bytes. Requests run one at a time; each rejects after
- * `timeout` ms without a reply.
+ * `timeout` ms without a reply. Replies carry no sequence number, so a late reply could pass for
+ * the answer to a newer request of the same type: after a timeout the link is out of step and
+ * rejects every further request without sending it. Close the transport and connect again.
  */
 export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTimer = clearTimeout} = {}) {
-  let waiting = null, queue = Promise.resolve()
+  let waiting = null, queue = Promise.resolve(), lost = false
   transport.onData = frameParser((type, payload) => {
     if (!waiting || type !== (waiting.type | REPLY)) return
     clearTimer(waiting.timer)
@@ -146,8 +148,10 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
 
   function ask(type, payload) {
     const result = queue.then(() => new Promise((resolve, reject) => {
+      if (lost) return reject(Error('The keyboard stopped answering. Connect it again.'))
       const timer = setTimer(() => {
         waiting = null
+        lost = true
         reject(Error('The keyboard did not answer'))
       }, timeout)
       waiting = {type, resolve, timer}

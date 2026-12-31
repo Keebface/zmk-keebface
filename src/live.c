@@ -53,10 +53,12 @@ static void offer(const uint8_t *blob, uint16_t len) {
     }
 }
 
-/* Flash writes and large replies are slow, so they run on the system work queue. */
+/* Flash writes and large replies are slow, so they run on the system work queue. `deferred`
+ * has one bit per request type that waits for it, so each request gets its answer also when
+ * several arrive before the queue runs. */
 static void store(struct k_work *work);
 static K_WORK_DEFINE(store_work, store);
-static atomic_t store_type;
+static atomic_t deferred;
 
 /* Work queue only: a reply being built, or the blob being stored. */
 static uint8_t body[1 + BLOB_MAX];
@@ -84,7 +86,8 @@ static size_t latest(uint8_t *out) {
 }
 
 /* Answers GET with the newest design. The USB serial driver drops bytes once its buffer
- * (1 KB by default) is full, so a large blob leaves in steps. */
+ * (1 KB by default) is full. Half of that buffer leaves at once, which covers every design
+ * without an image; the rest of a large blob follows in steps that the driver can keep up with. */
 static void report(void) {
     static uint8_t out[sizeof(body) + PANIM_WIRE_OVERHEAD];
     size_t len = latest(body + 1);
@@ -101,29 +104,36 @@ static void report(void) {
     size_t size = panim_wire_frame(PANIM_WIRE_GET | PANIM_WIRE_REPLY, body, len + 1, out);
     for (size_t i = 0; i < size; i++) {
         uart_poll_out(uart, out[i]);
-        if (i % 32 == 31) k_msleep(1);
+        if (i >= CONFIG_USB_CDC_ACM_RINGBUF_SIZE / 2 && i % 32 == 31) k_msleep(1);
     }
 }
 
-static void store(struct k_work *work) {
-    uint8_t type = atomic_get(&store_type);
-    if (type == PANIM_WIRE_GET) {
-        report();
-        return;
-    }
+/* Stores the newest design (`keep`), or forgets the stored one. Returns 0 or an error. */
+static int write_design(bool keep) {
     int err = -ENOTSUP;
 #if IS_ENABLED(CONFIG_SETTINGS)
     /* Every write wears the flash and holds up this queue, so a host cannot write in a loop. */
     static int64_t written_at = -STORE_INTERVAL_MS;
-    if (k_uptime_get() - written_at < STORE_INTERVAL_MS) {
-        err = -EBUSY;
-    } else {
-        size_t len = type == PANIM_WIRE_RESET ? 0 : latest(body);
-        err = len ? settings_save_one(SETTING, body, len) : settings_delete(SETTING);
-        written_at = k_uptime_get();
-    }
+    if (k_uptime_get() - written_at < STORE_INTERVAL_MS) return -EBUSY;
+    size_t len = keep ? latest(body) : 0;
+    err = len ? settings_save_one(SETTING, body, len) : settings_delete(SETTING);
+    written_at = k_uptime_get();
 #endif
-    reply_status(type, err ? PANIM_WIRE_FAILED : PANIM_WIRE_OK);
+    return err;
+}
+
+/* RESET already replaced the newest design with the built-in one when it arrived, so with
+ * SAVE and RESET both waiting one write of the newest design serves the two: whichever came
+ * last decides what it is. RESET alone always forgets the stored design. */
+static void store(struct k_work *work) {
+    atomic_val_t todo = atomic_clear(&deferred);
+    bool save = todo & BIT(PANIM_WIRE_SAVE), reset = todo & BIT(PANIM_WIRE_RESET);
+    if (save || reset) {
+        uint8_t status = write_design(save) ? PANIM_WIRE_FAILED : PANIM_WIRE_OK;
+        if (reset) reply_status(PANIM_WIRE_RESET, status);
+        if (save) reply_status(PANIM_WIRE_SAVE, status);
+    }
+    if (todo & BIT(PANIM_WIRE_GET)) report();
 }
 
 static void handle(void) {
@@ -152,7 +162,7 @@ static void handle(void) {
         __fallthrough;
     case PANIM_WIRE_GET:
     case PANIM_WIRE_SAVE:
-        atomic_set(&store_type, wire.type);
+        atomic_or(&deferred, BIT(wire.type));
         k_work_submit(&store_work);
         return;
     default:
