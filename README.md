@@ -53,8 +53,8 @@ described below.
    README inside the zip lists the remaining steps.
 
 The zip contains `build.yaml`, `config/west.yml`, a shared `.conf` file, one
-`.conf` file per half, a `.keymap` file for Miryoku, the build workflow and
-`design.json`.
+`.conf` file per half, a `.keymap` file for Miryoku, an `.overlay` file for
+the central half when live mode is on, the build workflow and `design.json`.
 
 The designer does not build firmware itself. A one-click build from the web
 page is a possible later addition.
@@ -99,8 +99,13 @@ It needs a USB serial port in the devicetree, for example in
 };
 ```
 
-The export does not add this yet. Live mode builds, but has not run on a
-keyboard.
+The export dialog has the option **Live editing over USB (experimental)**,
+off by default. When it is on, the export adds `CONFIG_ZMK_PANIM_LIVE=y` to
+the `.conf` file of the central half and writes this overlay as
+`config/<shield>_left.overlay` (or `_right` when the right half is central).
+ZMK applies it after the overlays of the shield itself, but loads only one
+overlay from the `config` folder per half: if you add your own, put these
+lines in it. Live mode builds, but has not run on a keyboard.
 
 ### Keymaps
 

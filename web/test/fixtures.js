@@ -40,7 +40,7 @@ export const remote = (overrides = {}) =>
   ({repo:'someone/zmk-config', revision:'main', path:'config/corne.keymap', ...overrides})
 
 export const build = (overrides = {}) => ({keyboard:'corne', controller:'nice_nano_v2', keymap:'default',
-  miryoku:noMiryoku(), fork:noFork(), remote:noRemote(), ...overrides})
+  miryoku:noMiryoku(), fork:noFork(), remote:noRemote(), live:false, ...overrides})
 
 export const animation = (overrides = {}) =>
   ({key:'helix', x:0, y:0, w:20, h:20, ms:125, flip:false, invert:false, ...overrides})

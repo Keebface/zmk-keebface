@@ -540,3 +540,86 @@ describe('keyboards that share a ZMK shield', () => {
     assert.ok(Object.keys(files(doc)).includes('config/lily58_left.conf'))
   })
 })
+
+describe('live mode', () => {
+  const overlay = [
+    '/ { chosen { panim,live-uart = &panim_live_uart; }; };',
+    '&zephyr_udc0 {',
+    '    panim_live_uart: panim_live_uart {',
+    '        compatible = "zephyr,cdc-acm-uart";',
+    '    };',
+    '};',
+  ].join('\n') + '\n'
+  const live = (overrides = {}, build = {}) => fx.design({build:fx.build({live:true, ...build}), ...overrides})
+  const overlays = doc => Object.keys(files(doc)).filter(p => p.endsWith('.overlay'))
+
+  it('is left out of both halves, the files and the README when off', () => {
+    const out = files(fx.design())
+
+    assert.equal(Object.values(out).some(text => /PANIM_LIVE|panim,live-uart|Live editing/.test(text)), false)
+    assert.deepEqual(overlays(fx.design()), [])
+  })
+
+  it('is enabled on a left central half only', () => {
+    assert.equal(left(live()).at(-1), 'CONFIG_ZMK_PANIM_LIVE=y')
+    assert.equal(right(live()).includes('CONFIG_ZMK_PANIM_LIVE=y'), false)
+  })
+
+  it('is enabled on a right central half only, after its central role', () => {
+    const doc = live({central:1})
+
+    assert.deepEqual(right(doc).slice(-3),
+      ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y', 'CONFIG_ZMK_KEYBOARD_NAME="Corne"', 'CONFIG_ZMK_PANIM_LIVE=y'])
+    assert.equal(left(doc).includes('CONFIG_ZMK_PANIM_LIVE=y'), false)
+  })
+
+  it('writes the USB serial overlay for a left central half only', () => {
+    assert.deepEqual(overlays(live()), ['config/corne_left.overlay'])
+    assert.equal(files(live())['config/corne_left.overlay'], overlay)
+  })
+
+  it('writes the USB serial overlay for a right central half only', () => {
+    const doc = live({central:1})
+
+    assert.deepEqual(overlays(doc), ['config/corne_right.overlay'])
+    assert.equal(files(doc)['config/corne_right.overlay'], overlay)
+  })
+
+  it('names the overlay after the shield of a keyboard that shares one', () => {
+    const doc = live({}, {keyboard:'corne5'})
+
+    assert.deepEqual(overlays(doc), ['config/corne_left.overlay'])
+    assert.ok(lines(files(doc)['config/corne_left.conf']).includes('CONFIG_ZMK_PANIM_LIVE=y'))
+  })
+
+  it('is explained in the README: central half, overlay file, browser and flash cost', () => {
+    const readme = files(live({central:1}))['README.md']
+
+    assert.ok(readme.includes('\n## Live editing over USB (experimental)\n'))
+    assert.ok(readme.includes('The right half is the central half'))
+    assert.ok(readme.includes('`config/corne_right.overlay`'))
+    assert.ok(readme.includes('The other half is not live.'))
+    assert.ok(readme.includes('Chrome or Edge'))
+    assert.ok(readme.includes('roughly 32 KB of flash'))
+  })
+
+  it('names the left half and its overlay in the README when the left half is central', () => {
+    const readme = files(live())['README.md']
+
+    assert.ok(readme.includes('The left half is the central half'))
+    assert.ok(readme.includes('`config/corne_left.overlay`'))
+  })
+
+  it('comes before the checklist in the README', () => {
+    const readme = files(live({}, {keymap:'own'}))['README.md']
+
+    assert.ok(readme.indexOf('## Live editing over USB') < readme.indexOf('## Check before building'))
+    assert.ok(readme.endsWith('- Copy your own corne.keymap into the config folder before building.\n'))
+  })
+
+  it('survives saving and opening a design', () => {
+    const saved = JSON.parse(files(live())['design.json'])
+
+    assert.equal(editorModel(fx.widgets(), fx.effects(), fx.hardware()).validate(saved).build.live, true)
+  })
+})

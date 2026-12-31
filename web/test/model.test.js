@@ -56,7 +56,7 @@ describe('initial', () => {
     const {build} = model().initial()
 
     assert.deepEqual(build, {keyboard:'corne', controller:'nice_nano_v2', keymap:'default', miryoku:fx.noMiryoku(),
-      fork:fx.noFork(), remote:fx.noRemote()})
+      fork:fx.noFork(), remote:fx.noRemote(), live:false})
   })
 
   it('gives styled widgets their default style', () => {
@@ -243,6 +243,20 @@ describe('validate', () => {
 
     assert.equal('bits' in model().validate(doc).sides[0].items[0], false)
   })
+
+  it('reads a build without the live option as live mode off', () => {
+    const {live, ...build} = fx.build()
+
+    assert.equal(model().validate(fx.design({build})).build.live, false)
+  })
+
+  it('keeps live mode on', () => {
+    assert.equal(model().validate(fx.design({build:fx.build({live:true})})).build.live, true)
+  })
+
+  for (const live of ['yes', 1, null]) {
+    it('rejects ' + JSON.stringify(live) + ' as the live option', () => invalid(fx.design({build:fx.build({live})})))
+  }
 
   it('rejects a missing build', () => invalid(fx.design({build:undefined})))
 

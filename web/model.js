@@ -46,7 +46,7 @@ export function editorModel(widgets, effects, hardware) {
             element('layer',3,139), element('mods',35,140)]),
       side([element('saturn',2,27,64,126)])
     ], build:{keyboard:'corne', controller:'nice_nano_v2', keymap:'default', miryoku,
-      fork:{repo:'', revision:''}, remote:{repo:'', revision:'', path:''}}}
+      fork:{repo:'', revision:''}, remote:{repo:'', revision:'', path:''}, live:false}}
   }
 
   function validBuild(build, check) {
@@ -67,7 +67,10 @@ export function editorModel(widgets, effects, hardware) {
     const remote = {repo:build.remote.repo, revision:build.remote.revision, path:build.remote.path}
     const field = (value, valid) => valid(value) || (build.keymap !== 'repo' && value === '')
     check(field(remote.repo, validRepo) && field(remote.revision, validRevision) && field(remote.path, validKeymapPath))
-    return {keyboard:build.keyboard, controller:build.controller, keymap:build.keymap, miryoku, fork, remote}
+    // Live mode is absent from designs saved before it existed: absent means off.
+    check(build.live === undefined || typeof build.live === 'boolean')
+    return {keyboard:build.keyboard, controller:build.controller, keymap:build.keymap, miryoku, fork, remote,
+      live:build.live === true}
   }
 
   function validate(doc) {
