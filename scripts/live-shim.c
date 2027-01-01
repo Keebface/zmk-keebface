@@ -1,6 +1,8 @@
-/* Exposes the firmware's design decoder and wire framing to the web tests (web/test/live.wasm).
+/* Exposes the firmware's design decoder, wire framing and relay to the web tests
+ * (web/test/live.wasm).
  * SPDX-License-Identifier: MIT */
 #include "design.h"
+#include "relay.h"
 #include "wire.h"
 
 #define CAPACITY 4096
@@ -53,3 +55,29 @@ int wire_length(void) { return wire.length; }
 /* Frames input()[0..len) into frame_bytes(); returns the frame size. */
 int wire_frame(int type, int len) { return panim_wire_frame(type, input_bytes, len, framed); }
 int crc(int len) { return panim_crc16(0xFFFF, input_bytes, len); }
+
+/* Relay: relay_message() writes index, param1, param2 of a message of input()[0..len) to
+ * relay_out(); relay_feed() feeds one to a receiver with a buffer of relay_reset()'s size. */
+static uint8_t relay_buffer[CAPACITY];
+static uint32_t message_out[3];
+static struct panim_relay_rx rx;
+
+uint32_t *relay_out(void) { return message_out; }
+uint8_t *relay_blob(void) { return relay_buffer; }
+int relay_count(int len) { return panim_relay_count(len); }
+void relay_message(int len, int flags, int index) {
+    struct panim_relay_message m;
+    panim_relay_message(input_bytes, len, flags, index, &m);
+    message_out[0] = m.index;
+    message_out[1] = m.param1;
+    message_out[2] = m.param2;
+}
+void relay_reset(int capacity) {
+    rx = (struct panim_relay_rx){.blob = relay_buffer, .capacity = capacity};
+}
+int relay_feed(int index, uint32_t param1, uint32_t param2) {
+    const struct panim_relay_message m = {.index = index, .param1 = param1, .param2 = param2};
+    return panim_relay_feed(&rx, &m);
+}
+int relay_len(void) { return rx.len; }
+int relay_flags(void) { return rx.flags; }

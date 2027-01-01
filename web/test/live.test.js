@@ -1,8 +1,8 @@
 import {describe, it, before} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {DESIGN_VERSION, decodeDesign, crc16, encodeDesign, frame, frameParser, link, mismatch, pusher, request, GAP_MS, REPLY,
-  NO_EFFECT, WIRE_VERSION} from '../live.js'
+import {DESIGN_VERSION, capacity, decodeDesign, crc16, encodeDesign, frame, frameParser, connectedHalves, helloFlag, link, mismatch,
+  pusher, request, status, GAP_MS, REPLY, NO_EFFECT, WIRE_VERSION} from '../live.js'
 
 // The firmware's own decoder and framing (src/design.c, src/wire.c), built by scripts/build-web.py.
 let firmware
@@ -399,11 +399,14 @@ describe('editor frame parser limits', () => {
 })
 
 /**
- * A keyboard for link(): answers frames like src/live.c, using the firmware's parser and decoder.
- * `silent` makes it ignore requests; `failStore` makes save and reset fail.
+ * A keyboard for link(): answers frames like src/live_usb.c, using the firmware's parser and decoder.
+ * `silent` makes it ignore requests; `failStore` makes save and reset fail. `flags` is the last hello byte,
+ * null for firmware from before it; the peer requests work when it has helloFlag.peer. `answers` overrides
+ * the status byte per request type.
  */
-function keyboard({w = 68, h = 160, silent = false, failStore = false, shown = null} = {}) {
-  const sets = []
+function keyboard({w = 68, h = 160, silent = false, failStore = false, shown = null, flags = null, peer = [],
+  answers = {}} = {}) {
+  const sets = [], peerSets = []
   const transport = {
     sent: [],
     onData: () => {},
@@ -412,7 +415,10 @@ function keyboard({w = 68, h = 160, silent = false, failStore = false, shown = n
       for (const {type, payload} of firmwareFrames([...bytes])) {
         if (silent) continue
         let answer = [2]
-        if (type === request.hello) answer = [0, WIRE_VERSION, w, h, firmware.effect_count(), firmware.widget_count()]
+        const relays = flags !== null && flags & helloFlag.peer
+        if (type === request.hello) {
+          answer = [0, WIRE_VERSION, w, h, firmware.effect_count(), firmware.widget_count(), ...flags === null ? [] : [flags]]
+        }
         if (type === request.set) {
           const {error} = decode(Uint8Array.from(payload), w, h)
           answer = error ? [1, error] : [0]
@@ -420,11 +426,21 @@ function keyboard({w = 68, h = 160, silent = false, failStore = false, shown = n
         }
         if (type === request.save || type === request.reset) answer = [failStore ? 3 : 0]
         if (type === request.get) answer = shown ? [0, ...shown] : [3]
+        if (flags !== null && type === request.bootloader) answer = [flags & helloFlag.bootloader ? 0 : 3]
+        if (relays && type === request.peerSet) {
+          const {error} = decode(Uint8Array.from(payload), 255, 255)
+          answer = error ? [1, error] : [0]
+          if (!error) peerSets.push(payload)
+        }
+        if (relays && (type === request.peerSave || type === request.peerReset)) answer = [failStore ? 3 : 0]
+        if (relays && type === request.peerGet) answer = [0, ...peer]
+        if (relays && type === request.peerBootloader) answer = [flags & helloFlag.peerConnected ? 0 : 3]
+        if (type in answers) answer = [answers[type]]
         transport.onData(frame(type | REPLY, answer))
       }
     },
   }
-  return {transport, sets}
+  return {transport, sets, peerSets}
 }
 
 /** Timers that fire only when the test says so. */
@@ -445,7 +461,24 @@ describe('link', () => {
   it('reports the display size and counts from hello', async () => {
     const {transport} = keyboard({w:32, h:128})
     assert.deepEqual(await link(transport).hello(),
-      {version:WIRE_VERSION, w:32, h:128, effects:firmware.effect_count(), widgets:firmware.widget_count()})
+      {version:WIRE_VERSION, w:32, h:128, effects:firmware.effect_count(), widgets:firmware.widget_count(),
+        bootloader:false, peer:false, peerConnected:false})
+  })
+
+  it('reads each flag of the last hello byte', async () => {
+    const read = async flags => {
+      const {bootloader, peer, peerConnected} = await link(keyboard({flags}).transport).hello()
+      return [bootloader, peer, peerConnected]
+    }
+    assert.deepEqual(await Promise.all([1, 2, 4, 0].map(read)),
+      [[true, false, false], [false, true, false], [false, false, true], [false, false, false]])
+  })
+
+  it('ignores hello bytes after the flags, which newer firmware may add', async () => {
+    const transport = {onData: () => {}, async send() {
+      transport.onData(frame(request.hello | REPLY, [0, WIRE_VERSION, 68, 160, 26, 9, helloFlag.peer, 99]))
+    }}
+    assert.equal((await link(transport).hello()).peer, true)
   })
 
   it('sends a design that the keyboard accepts', async () => {
@@ -480,6 +513,11 @@ describe('link', () => {
   it('rejects save when the keyboard cannot store', async () => {
     const {transport} = keyboard({failStore:true})
     await assert.rejects(link(transport).save(), /could not store/)
+  })
+
+  it('gives the status byte of a refusal with the error', async () => {
+    const {transport} = keyboard({failStore:true})
+    await assert.rejects(link(transport).save(), error => error.status === status.failed)
   })
 
   it('rejects an answer with an unknown status', async () => {
@@ -568,6 +606,229 @@ describe('link', () => {
     const connection = link(transport)
     await Promise.all([connection.set(blob()), connection.save(), connection.hello()])
     assert.deepEqual(transport.sent.map(bytes => bytes[2]), [request.set, request.save, request.hello])
+  })
+})
+
+describe('link to the peripheral half', () => {
+  const blob = () => encodeDesign(view([helix(), widget('link', 5, 2)]), widgets(), effectIds())
+  const relaying = (over = {}) => keyboard({flags:helloFlag.peer | helloFlag.peerConnected, ...over})
+
+  it('sends a design for the peripheral with its own request', async () => {
+    const {transport, sets, peerSets} = relaying()
+    await link(transport).peer.set(blob())
+    assert.deepEqual([transport.sent.map(bytes => bytes[2]), peerSets, sets], [[request.peerSet], [[...blob()]], []])
+  })
+
+  it('explains why the central rejected a design for the peripheral', async () => {
+    const {transport} = relaying()
+    const broken = blob()
+    broken[9] = 5
+    await assert.rejects(link(transport).peer.set(broken), /rejected the design: wrong length/)
+  })
+
+  it('stores and forgets the peripheral design with their own requests', async () => {
+    const {transport} = relaying()
+    const connection = link(transport)
+    await connection.peer.save()
+    await connection.peer.reset()
+    assert.deepEqual(transport.sent.map(bytes => bytes[2]), [request.peerSave, request.peerReset])
+  })
+
+  it('rejects storing the peripheral design when the central cannot store', async () => {
+    const {transport} = relaying({failStore:true})
+    await assert.rejects(link(transport).peer.save(), /could not store/)
+  })
+
+  it('reads the central copy of the peripheral design', async () => {
+    const {transport} = relaying({peer:[...blob()]})
+    assert.deepEqual([...await link(transport).peer.get()], [...blob()])
+  })
+
+  it('reads an empty blob when the peripheral shows its built-in design', async () => {
+    const {transport} = relaying()
+    assert.equal((await link(transport).peer.get()).length, 0)
+  })
+
+  it('reports firmware that cannot relay as not knowing the request', async () => {
+    const {transport} = keyboard()
+    await assert.rejects(link(transport).peer.get(), error => error.status === status.unknownType &&
+      /does not know this request/.test(error.message))
+  })
+})
+
+describe('bootloader', () => {
+  it('asks the connected half to restart into its bootloader', async () => {
+    const {transport} = keyboard({flags:helloFlag.bootloader})
+    await link(transport).bootloader()
+    assert.deepEqual(transport.sent.map(bytes => bytes[2]), [request.bootloader])
+  })
+
+  it('asks for the peripheral through the central', async () => {
+    const {transport} = keyboard({flags:helloFlag.peer | helloFlag.peerConnected})
+    await link(transport).peer.bootloader()
+    assert.deepEqual(transport.sent.map(bytes => bytes[2]), [request.peerBootloader])
+  })
+
+  it('tells to double-tap reset when the firmware does not know the request', async () => {
+    const {transport} = keyboard()
+    const connection = link(transport)
+    await assert.rejects(connection.bootloader(), error => error.status === status.unknownType &&
+      /cannot restart into its bootloader on request\. Double-tap the reset button/.test(error.message))
+    await assert.rejects(connection.peer.bootloader(), /Double-tap the reset button/)
+  })
+
+  it('reports firmware without a bootloader behaviour', async () => {
+    const {transport} = keyboard({flags:0})
+    await assert.rejects(link(transport).bootloader(), /has no bootloader behaviour/)
+  })
+
+  it('reports a peripheral that is not connected', async () => {
+    const {transport} = keyboard({flags:helloFlag.peer})
+    await assert.rejects(link(transport).peer.bootloader(), /other half is not connected/)
+  })
+
+  it('passes other refusals on unchanged', async () => {
+    const {transport} = keyboard({answers:{[request.bootloader]:7}})
+    await assert.rejects(link(transport).bootloader(), error => error.status === 7 && /reported error 7/.test(error.message))
+  })
+})
+
+describe('capacity', () => {
+  it('is the largest design for the display, as PANIM_DESIGN_MAX', () => {
+    assert.equal(capacity({w:68, h:160, widgets:9}), 10 + 36 + 1360)
+  })
+
+  it('rounds the image up to whole bytes', () => assert.equal(capacity({w:3, h:3, widgets:0}), 12))
+})
+
+describe('connectedHalves', () => {
+  it('names only the connected half of firmware without relay', () =>
+    assert.equal(connectedHalves({peer:false}, 'Left', 'Right'), 'Left half connected.'))
+  it('says that the other half is reached through the central', () =>
+    assert.equal(connectedHalves({peer:true, peerConnected:true}, 'Left', 'Right'), 'Left half connected. Right half reached through it.'))
+  it('says that the other half is not reachable now', () =>
+    assert.match(connectedHalves({peer:true, peerConnected:false}, 'Right', 'Left'), /^Right half connected\. Left half not reachable now/))
+})
+
+describe('relay (firmware)', () => {
+  const bytes = n => Uint8Array.from({length:n}, (_, i) => (i * 37 + 11) & 0xff)
+  /** The messages of a transfer of `blob`, made by the firmware sender. */
+  function messages(blob, flags = 0) {
+    new Uint8Array(firmware.memory.buffer, firmware.input(), blob.length).set(blob)
+    return Array.from({length:firmware.relay_count(blob.length)}, (_, i) => {
+      firmware.relay_message(blob.length, flags, i)
+      return [...new Uint32Array(firmware.memory.buffer, firmware.relay_out(), 3)]
+    })
+  }
+  /** Feeds messages to the firmware receiver; returns how many completed a transfer. */
+  const feed = list => list.filter(([index, p1, p2]) => firmware.relay_feed(index, p1, p2)).length
+  const received = () => [...new Uint8Array(firmware.memory.buffer, firmware.relay_blob(), firmware.relay_len())]
+  const reset = (capacity = 4096) => firmware.relay_reset(capacity)
+
+  it('counts a header and one message per 8 bytes', () =>
+    assert.deepEqual([0, 1, 8, 9, 1406].map(n => firmware.relay_count(n)), [1, 2, 2, 3, 177]))
+
+  it('packs the header as version, flags, length and CRC, little endian', () => {
+    const blob = bytes(300)
+    const crc = crc16(blob)
+    const [index, p1, p2] = messages(blob, 1)[0]
+    assert.deepEqual([index, p1, p2], [0, (1 | 1 << 8 | (300 & 0xff) << 16 | (300 >> 8) << 24) >>> 0, crc])
+  })
+
+  it('carries a blob whole', () => {
+    reset()
+    const blob = bytes(61)
+    assert.deepEqual([feed(messages(blob, 1)), received(), firmware.relay_flags()], [1, [...blob], 1])
+  })
+
+  it('carries an empty blob in the header alone', () => {
+    reset()
+    assert.deepEqual([feed(messages(new Uint8Array())), received()], [1, []])
+  })
+
+  it('carries the largest blob the index allows', () => {
+    reset()
+    const blob = bytes(2040)
+    assert.deepEqual([feed(messages(blob)), received().length], [1, 2040])
+  })
+
+  it('fills a lost message from the repeated transfer', () => {
+    reset()
+    const list = messages(bytes(40))
+    assert.equal(feed(list.filter((_, i) => i !== 3)), 0)
+    assert.equal(feed(list.filter((_, i) => i !== 1)), 1)
+    assert.deepEqual(received(), [...bytes(40)])
+  })
+
+  it('completes a transfer once, however often it is repeated', () => {
+    reset()
+    const list = messages(bytes(20))
+    assert.deepEqual([feed(list), feed(list), feed(list)], [1, 0, 0])
+  })
+
+  it('takes the same blob again when its flags change', () => {
+    reset()
+    feed(messages(bytes(20)))
+    assert.deepEqual([feed(messages(bytes(20), 1)), firmware.relay_flags()], [1, 1])
+  })
+
+  it('starts over at a new header', () => {
+    reset()
+    const first = messages(bytes(40)), second = messages(bytes(24).map(b => b ^ 0xff))
+    feed(first.slice(0, 3))
+    assert.equal(feed(second), 1)
+    assert.deepEqual(received(), [...bytes(24).map(b => b ^ 0xff)])
+  })
+
+  it('rejects a blob mixed from two transfers by its CRC, then takes a clean repeat', () => {
+    reset()
+    const good = messages(bytes(24)), other = messages(bytes(24).map(b => b + 1))
+    assert.equal(feed([good[0], good[1], other[2], good[3]]), 0)
+    assert.equal(feed(good), 1)
+  })
+
+  it('ignores data without a header', () => {
+    reset()
+    assert.equal(feed(messages(bytes(16)).slice(1)), 0)
+  })
+
+  it('ignores a message index past the blob', () => {
+    reset()
+    const list = messages(bytes(16))
+    assert.equal(feed([list[0], [3, 0, 0], list[1]]), 0)
+    assert.equal(feed([list[2]]), 1)
+  })
+
+  it('ignores a blob larger than its buffer', () => {
+    reset(16)
+    assert.equal(feed(messages(bytes(17))), 0)
+  })
+
+  it('ignores a header of another relay version', () => {
+    reset()
+    const list = messages(bytes(8))
+    list[0][1] = (list[0][1] & ~0xff | 2) >>> 0
+    assert.equal(feed(list), 0)
+  })
+
+  it('ignores unknown flags', () => {
+    reset()
+    assert.equal(feed(messages(bytes(8), 2)), 0)
+  })
+
+  it('ignores a header with its reserved bytes set', () => {
+    reset()
+    const list = messages(bytes(8))
+    list[0][2] = (list[0][2] | 1 << 16) >>> 0
+    assert.equal(feed(list), 0)
+  })
+
+  it('forgets the transfer under way at an invalid header', () => {
+    reset()
+    const list = messages(bytes(16))
+    feed(list.slice(0, 2))
+    feed([[0, 9, 0]])
+    assert.equal(feed(list.slice(2)), 0)
   })
 })
 

@@ -4,6 +4,10 @@
  * over type, length and payload (2 bytes, little endian). The keyboard answers every request
  * with type | 0x80 and a payload that starts with a status byte.
  *
+ * Compatibility: new requests take new type numbers, which older firmware answers with
+ * PANIM_WIRE_UNKNOWN_TYPE, and replies only grow at the end, so an older editor reads the bytes
+ * it knows. The version changes only when an existing request changes meaning.
+ *
  * SPDX-License-Identifier: MIT */
 #pragma once
 #include <stddef.h>
@@ -16,11 +20,30 @@
 #define PANIM_WIRE_GAP_MS 1000
 
 enum panim_wire_type {
-    PANIM_WIRE_HELLO = 1, /* reply: status, wire version, screen w, screen h, effects, widgets */
+    /* reply: status, wire version, screen w, screen h, effects, widgets, then (since the
+     * bootloader and peer requests) enum panim_wire_hello_flag bits */
+    PANIM_WIRE_HELLO = 1,
     PANIM_WIRE_SET = 2,   /* payload: design blob, shown at once but not stored */
     PANIM_WIRE_SAVE = 3,  /* store the shown design so it survives a restart */
     PANIM_WIRE_RESET = 4, /* forget the stored design and show the firmware's built-in one */
     PANIM_WIRE_GET = 5,   /* reply: status, then the blob of the design on screen */
+    PANIM_WIRE_BOOTLOADER = 6, /* restart into the UF2 bootloader, shortly after the reply */
+    /* The same for the peripheral half of a split keyboard, through the central half, which
+     * keeps the peripheral's design and relays it. PEER_GET replies with the central's copy;
+     * an empty blob means that the peripheral shows its own built-in design. PEER_SET checks
+     * only what does not depend on the peripheral's screen. PEER_BOOTLOADER replies OK once
+     * the request left for the peripheral, which does not confirm it. */
+    PANIM_WIRE_PEER_SET = 7,
+    PANIM_WIRE_PEER_SAVE = 8,
+    PANIM_WIRE_PEER_RESET = 9,
+    PANIM_WIRE_PEER_GET = 10,
+    PANIM_WIRE_PEER_BOOTLOADER = 11,
+};
+
+enum panim_wire_hello_flag {
+    PANIM_WIRE_HAS_BOOTLOADER = 1, /* BOOTLOADER works: ZMK's &bootloader behaviour exists */
+    PANIM_WIRE_HAS_PEER = 2,       /* the PEER_ requests work: central of a split keyboard */
+    PANIM_WIRE_PEER_CONNECTED = 4, /* the peripheral half is connected now */
 };
 
 enum panim_wire_status {

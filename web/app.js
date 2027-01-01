@@ -8,7 +8,7 @@ import {typingMeter,counts,modifierBits} from './typing.js'
 import {resize} from './image.js'
 import {halfModel,halfSvg,keyForCode} from './keyboard.js'
 import {drawBits,uploadDialog,drawDialog} from './paint.js'
-import {decodeDesign,encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
+import {capacity,connectedHalves,decodeDesign,encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
 
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
@@ -691,7 +691,7 @@ $('export').onclick=()=>{
       <p class="warn" id="pending" hidden></p>
       <h3>Live mode</h3>
       <label class="line">Live editing over USB (experimental)<input id="live" type="checkbox"></label>
-      <p class="note">Adds live mode to the central half: about 32 KB of flash, used from Chrome or Edge.</p>
+      <p class="note">Adds live mode to both halves: plug in the central half, it passes the other half its design. About 30 KB of flash per half, used from Chrome or Edge.</p>
     </div><div>
       <div class="line"><h3>Files</h3><button type="button" id="copy">${icon('copy')}Copy</button></div>
       <div class="files" id="files"></div>
@@ -875,7 +875,8 @@ document.addEventListener('keyup',e=>{
   light(e.code,false)
 })
 addEventListener('blur',unlight)
-// Live push: while a keyboard is connected, its display follows the central display of the design.
+// Live push: while a keyboard is connected, its displays follow the design. The central half
+// talks over USB; firmware that relays (hello.peer) also takes the peripheral's design.
 let keyboard=null
 function unplugged(message) {
   if (!keyboard) return
@@ -888,18 +889,35 @@ function unplugged(message) {
 }
 function pushDesign() {
   if (!keyboard) return
-  const central=doc.sides[doc.central]
+  const central=doc.sides[doc.central], peer=doc.sides[1-doc.central]
   if (central.w!==keyboard.hello.w || central.h!==keyboard.hello.h) {
     return unplugged(mismatch(keyboard.hello,central,keyboard.hello.effects,keyboard.hello.widgets))
   }
-  try { keyboard.push.update(encodeDesign(central,widgets,effectIds)) } catch (error) { unplugged(error.message) }
+  try {
+    keyboard.push.update(encodeDesign(central,widgets,effectIds))
+    if (!keyboard.peerPush) return
+    const blob=encodeDesign(peer,widgets,effectIds)
+    if (blob.length>capacity(keyboard.hello)) throw Error('The '+names[1-doc.central].toLowerCase()+' display design is too large to pass through the central half. Use a smaller image.')
+    keyboard.peerPush.update(blob)
+  } catch (error) { unplugged(error.message) }
+}
+/** Replaces side n of the design with a blob read from the keyboard; false when it cannot. */
+function load(n,blob) {
+  try {
+    const shown=structuredClone(doc)
+    Object.assign(shown.sides[n],decodeDesign(blob,widgets,effectIds))
+    const {items,invert}=validate(shown).sides[n]
+    change(()=>{ Object.assign(doc.sides[n],{items,invert}) })
+    return true
+  } catch { return false }
 }
 async function connect() {
   if (keyboard) return unplugged('Keyboard disconnected. It keeps showing the last design until it restarts.')
   if (!navigator.serial) return toast('Live push needs Web Serial: use Chrome or Edge on a computer.')
   let port
   try { port=await navigator.serial.requestPort({filters:[usbFilter]}) } catch { return }
-  let transport, loaded=false
+  let transport
+  const loaded=[]
   try {
     await port.open({baudRate:115200})
     transport=serialTransport(port,()=>unplugged('The keyboard was unplugged.'))
@@ -908,14 +926,12 @@ async function connect() {
     const problem=mismatch(hello,doc.sides[doc.central],Object.keys(effectIds).length,Object.keys(widgets).length)
     if (problem) throw Error(problem)
     // Start from what the keyboard shows, so that connecting does not replace it.
-    try {
-      const shown=structuredClone(doc)
-      Object.assign(shown.sides[doc.central],decodeDesign(await connection.get(),widgets,effectIds))
-      const {items,invert}=validate(shown).sides[doc.central]
-      change(()=>{ Object.assign(doc.sides[doc.central],{items,invert}) })
-      loaded=true
-    } catch {}
-    keyboard={transport,connection,hello,push:pusher(connection.set,error=>unplugged(error.message))}
+    if (load(doc.central,await connection.get().catch(()=>[]))) loaded.push(doc.central)
+    // An empty blob: the peripheral shows its own built-in design, which the central cannot tell.
+    if (hello.peer && load(1-doc.central,await connection.peer.get().catch(()=>[]))) loaded.push(1-doc.central)
+    const lost=error=>unplugged(error.message)
+    keyboard={transport,connection,hello,push:pusher(connection.set,lost),
+      peerPush:hello.peer ? pusher(connection.peer.set,lost) : null}
   } catch (error) {
     if (transport) transport.close(); else port.close().catch(()=>{})
     return toast(error.message==='The keyboard did not answer'
@@ -924,9 +940,13 @@ async function connect() {
   $('connect').setAttribute('aria-pressed',true)
   $('connect').querySelector('span').textContent='Disconnect'
   $('keep').hidden=false
-  const which=names[doc.central].toLowerCase()
-  toast(loaded ? 'Connected: loaded the '+which+' display from the keyboard. It now follows the editor.'
-    : 'Connected, but the keyboard design could not be read: the '+which+' display now follows the editor.')
+  const live=keyboard.hello.peer ? [doc.central,1-doc.central] : [doc.central]
+  const which=list=>list.map(n=>names[n].toLowerCase()).join(' and ')
+  const unread=live.filter(n=>!loaded.includes(n))
+  toast(connectedHalves(keyboard.hello,names[doc.central],names[1-doc.central])+' '+
+    (loaded.length ? 'Loaded the '+which(loaded)+' display'+(loaded.length>1?'s':'')+' from the keyboard. ' : '')+
+    (unread.length ? 'The '+which(unread)+' display'+(unread.length>1?'s':'')+' could not be read and now follow'+(unread.length>1?'':'s')+' the editor.'
+      : 'The keyboard now follows the editor.'))
   pushDesign()
 }
 $('connect').onclick=connect
@@ -934,7 +954,8 @@ $('keep').onclick=async()=>{
   if (!keyboard) return
   try {
     await keyboard.connection.save()
-    toast('Stored on the keyboard.')
+    if (keyboard.peerPush) await keyboard.connection.peer.save()
+    toast(keyboard.peerPush ? 'Stored on the keyboard, both halves.' : 'Stored on the keyboard.')
   } catch (error) { toast(error.message) }
 }
 
