@@ -220,6 +220,10 @@ describe('config folder', () => {
     assert.ok(conf.includes('CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7'))
   })
 
+  it('leaves switching the display off to the module\'s sleep timeout in the shared .conf', () => {
+    assert.ok(lines(files(fx.design())['config/corne.conf']).includes('CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=n'))
+  })
+
   it('leaves pointing off in the shared .conf for the stock keymap', () => {
     assert.equal(files(fx.design())['config/corne.conf'].includes('CONFIG_ZMK_POINTING'), false)
   })

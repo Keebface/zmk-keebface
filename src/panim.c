@@ -2,6 +2,8 @@
  * Framework: canvas + timer driving the selected effect.
  * SPDX-License-Identifier: MIT
  */
+#include <zephyr/device.h>
+#include <zephyr/drivers/display.h>
 #include <zephyr/kernel.h>
 #include <stdlib.h>
 #include "panim.h"
@@ -98,20 +100,24 @@ static uint32_t frame_no;
  * display. */
 static uint32_t shown_hash;
 
-#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
-/* While ZMK reports the keyboard idle the animation stands still. The timer keeps running
- * slowly so the widgets stay true (battery and connection change without a key press) and a
- * design pushed in live mode still appears. Display work queue only. */
-#define PAUSED_MS 1000
-static bool idle;
-/* Someone editing in Keebface Studio watches the keyboard without typing on it: a design that
- * arrives keeps the animation moving for a while. */
-#define LIVE_AWAKE_MS 60000
-static uint32_t awake_until;
-#define paused (idle && (int32_t)(k_uptime_get_32() - awake_until) >= 0)
-#define PERIOD (paused ? MAX(PAUSED_MS, FRAME_MS) : FRAME_MS)
+#if CONFIG_ZMK_PANIM_DISPLAY_SLEEP_TIMEOUT > 0
+/* Display sleep: after this long without a key press the screen is cleared and, where the
+ * display can, switched off; the next key press brings the animation back. The timer keeps
+ * running slowly while asleep, only to notice a design pushed in live mode. Display work
+ * queue only. */
+#define SLEEPS 1
+#define ASLEEP_MS 1000
+static bool asleep;
+static const struct device *const display = DEVICE_DT_GET(DT_CHOSEN(zephyr_display));
+/* The countdown starts when ZMK reports the keyboard idle, CONFIG_ZMK_IDLE_TIMEOUT after the
+ * last key press. */
+#define SLEEP_AFTER_IDLE_MS MAX(0, CONFIG_ZMK_PANIM_DISPLAY_SLEEP_TIMEOUT - CONFIG_ZMK_IDLE_TIMEOUT)
+static void fall_asleep(struct k_work *work);
+static K_WORK_DELAYABLE_DEFINE(sleep_work, fall_asleep);
+#define PERIOD (asleep ? MAX(ASLEEP_MS, FRAME_MS) : FRAME_MS)
 #else
-#define paused false
+#define SLEEPS 0
+#define asleep false
 #define PERIOD FRAME_MS
 #endif
 
@@ -167,18 +173,51 @@ static void show_design(void) {
 }
 #endif
 
+#if SLEEPS
+static void fall_asleep(struct k_work *work) {
+    if (asleep || !canvas || zmk_activity_get_state() == ZMK_ACTIVITY_ACTIVE) return;
+    asleep = true;
+    for (int i = 0; i < WIDTH * HEIGHT; i++) {
+        cbuf[i] = SCREEN_BG;
+    }
+    /* Sent before the display goes off: a display that cannot switch off (a memory LCD without
+     * an enable pin) then shows an empty screen instead of a stopped animation. */
+    lv_obj_invalidate(canvas);
+    lv_refr_now(NULL);
+    display_blanking_on(display);
+    if (timer) lv_timer_set_period(timer, PERIOD);
+}
+
+/* The next tick draws the whole picture again. */
+static void wake(void) {
+    if (!asleep) return;
+    asleep = false;
+    display_blanking_off(display);
+    /* A still image is drawn in the first frame only. */
+    if (STILL) frame_no = 0;
+    lv_obj_invalidate(canvas);
+}
+#endif
+
 static void panim_tick(lv_timer_t *t) {
 #ifdef CONFIG_ZMK_PANIM_LIVE
     if (panim_live_take(&design)) {
-#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
-        awake_until = k_uptime_get_32() + LIVE_AWAKE_MS;
+#if SLEEPS
+        /* Someone editing in Keebface Studio watches the keyboard without typing on it: a
+         * design that arrives wakes the display and starts the countdown again. */
+        wake();
+        if (zmk_activity_get_state() != ZMK_ACTIVITY_ACTIVE) {
+            k_work_reschedule_for_queue(zmk_display_work_q(), &sleep_work,
+                                        K_MSEC(CONFIG_ZMK_PANIM_DISPLAY_SLEEP_TIMEOUT));
+        }
 #endif
         show_design();
     }
 #endif
-    /* A still image, or a paused animation, is drawn once; after that only the widgets, which
-     * repaint their whole box, are drawn over it. */
-    if ((STILL || paused) && frame_no) {
+    if (asleep) return;
+    /* A still image is drawn once; after that only the widgets, which repaint their whole
+     * box, are drawn over it. */
+    if (STILL && frame_no) {
 #ifdef CONFIG_ZMK_PANIM_LAYOUT
         panim_layout_draw(cbuf, SCREEN_FG, SCREEN_BG, k_uptime_get_32());
 #endif
@@ -201,8 +240,8 @@ static void panim_tick(lv_timer_t *t) {
         shown_hash = hash;
         lv_obj_invalidate(canvas);
     }
-#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
-    /* The pause also starts when the time after a live design runs out. */
+#if SLEEPS
+    /* Back to the frame rate after a live design woke the display. */
     if (t) lv_timer_set_period(t, PERIOD);
 #endif
 }
@@ -214,8 +253,17 @@ static void apply_activity(struct k_work *work) {
     /* A display blanked while idle (CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE) may not keep its
      * picture, and an unchanged canvas is not sent again: send it once on wake. */
     if (active && canvas) lv_obj_invalidate(canvas);
-#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
-    idle = !active;
+#if SLEEPS
+    if (!active) {
+        k_work_reschedule_for_queue(zmk_display_work_q(), &sleep_work,
+                                    K_MSEC(SLEEP_AFTER_IDLE_MS));
+        return;
+    }
+    k_work_cancel_delayable(&sleep_work);
+    if (!asleep) return;
+    wake();
+    /* Drawn at once, not at the end of the slow period the timer is still in. */
+    panim_tick(NULL);
     if (timer) lv_timer_set_period(timer, PERIOD);
 #endif
 }
@@ -240,9 +288,6 @@ lv_obj_t *panim_create(lv_obj_t *parent) {
 #endif
 
     panim_seed(k_uptime_get_32());
-#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
-    idle = zmk_activity_get_state() != ZMK_ACTIVITY_ACTIVE;
-#endif
 #ifdef CONFIG_ZMK_PANIM_LIVE
     /* A design stored in flash is already waiting; otherwise start with the built-in one. */
     if (!panim_live_take(&design)) panim_default_design(&design);

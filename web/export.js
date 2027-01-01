@@ -89,6 +89,8 @@ export function exporter(widgets, hardware) {
     // Below ZMK's Bluetooth and split threads (priority 5), so a heavy frame never delays a keystroke.
     'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7',
     'CONFIG_LV_Z_MEM_POOL_SIZE=8192',
+    // The module puts the display to sleep itself, later than ZMK would switch an OLED off.
+    'CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=n',
     'CONFIG_ZMK_PANIM=y',
     'CONFIG_ZMK_PANIM_LAYOUT=y',
   ].join('\n') + '\n'

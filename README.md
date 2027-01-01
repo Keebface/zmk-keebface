@@ -477,15 +477,17 @@ CONFIG_ZMK_PANIM_X=24          # canvas position, landscape screen coords
 CONFIG_ZMK_PANIM_Y=1
 CONFIG_ZMK_PANIM_FRAME_MS=125  # larger = less CPU and display traffic
 CONFIG_ZMK_PANIM_INVERT=n
-CONFIG_ZMK_PANIM_PAUSE_ON_IDLE=y  # n keeps the animation running while idle
+CONFIG_ZMK_PANIM_DISPLAY_SLEEP_TIMEOUT=300000  # ms without a key press; 0 never sleeps
 ```
 
-The animation pauses while the keyboard is idle (after ZMK's idle timeout, 30
-seconds without a key press by default) and continues on the next key press;
-widgets still update about once a second. A design pushed in live mode
-appears within a second and keeps the animation running for a minute, so the
-keyboard keeps moving while you edit in Keebface Studio without typing.
-The display is only redrawn when the picture changed.
+The animation keeps running until the display sleeps: after five minutes
+without a key press on that half the screen is cleared and the animation and
+widgets stop, to save battery. An SSD1306 OLED is switched off; a nice!view
+shows an empty screen. The next key press wakes it, and so does a design
+pushed in live mode, so the keyboard stays awake while you edit in Keebface
+Studio without typing. ZMK switches an OLED off after 30 seconds by itself;
+set `CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=n`, as the Studio's export does, to let
+this timeout decide. The display is only redrawn when the picture changed.
 
 The canvas uses one `lv_color_t` per pixel. With 1-byte colors this takes
 2,400 bytes at the defaults, 2,760 bytes at 30 × 92 and 8,160 bytes at
