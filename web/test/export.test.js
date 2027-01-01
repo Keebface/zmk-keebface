@@ -785,6 +785,12 @@ describe('own keymap', () => {
         'add this file, or the module it comes from, yourself.'])
   })
 
+  it('does not list an include whose name is not a plain file name', () => {
+    const text = 'compatible = "zmk,keymap";\n#include <https://example.com/x>\n#include "a`b.h"\n'
+
+    assert.deepEqual(checks(text), [])
+  })
+
   it('warns about several includes once each, quoted and angle-bracketed', () => {
     const text = '#include <zmk-helpers/helper.h>\n#include "combos.dtsi"\n#include "combos.dtsi"\n#include <behaviors/num_word.dtsi>\n' + keymap
 
@@ -803,9 +809,9 @@ describe('own keymap', () => {
   })
 
   it('writes include names into the README as literal text', () => {
-    const readme = files(own('#include "[x](https://evil.example)_<b>.h"\n' + keymap))['README.md']
+    const readme = files(own('#include "my_combos.h"\n' + keymap))['README.md']
 
-    assert.ok(readme.includes('includes "\\[x\\]\\(https://evil.example\\)\\_&lt;b&gt;.h", which is'))
+    assert.ok(readme.includes('includes "my\\_combos.h", which is'))
   })
 })
 

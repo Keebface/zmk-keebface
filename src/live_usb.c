@@ -175,11 +175,12 @@ static void handle(void) {
         panim_relay_offer(frame, wire.length);
         reply_status(wire.type, PANIM_WIRE_OK);
         return;
-    case PANIM_WIRE_PEER_RESET:
-        panim_relay_offer(NULL, 0);
-        __fallthrough;
     case PANIM_WIRE_PEER_BOOTLOADER:
         if (!BOOTLOADER_ALLOWED) break;
+        defer(wire.type);
+        return;
+    case PANIM_WIRE_PEER_RESET:
+        panim_relay_offer(NULL, 0);
         __fallthrough;
     case PANIM_WIRE_PEER_GET:
     case PANIM_WIRE_PEER_SAVE:

@@ -851,4 +851,9 @@ describe('keymapProblem', () => {
     it(`rejects text with ${what} as binary`, () =>
       assert.equal(keymapProblem(text), 'This is not a text file: a .keymap file is plain text.'))
   }
+
+  for (const hidden of ['\u202e', '\u202a', '\u2066', '\u2069']) {
+    it(`rejects text with the direction character U+${hidden.codePointAt(0).toString(16).toUpperCase()}`, () =>
+      assert.match(keymapProblem('&kp A' + hidden + 'B'), /hidden text-direction characters/))
+  }
 })

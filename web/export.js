@@ -200,7 +200,8 @@ jobs:
   }
 
   // A light check of the pasted keymap that helps without pretending to be a compiler. Include
-  // names are user text: they reach the page as text and the README through markdownText only.
+  // names are user text: they reach the page as text and the README through markdownText only,
+  // and only plain file names are listed, so that a name cannot become a link in the README.
   function keymapChecks({ownKeymap:text, ...build}) {
     const file = shield(build) + '.keymap'
     if (!text.trim()) return ['No keymap pasted yet: paste or upload your ' + file + ', or copy it into the config folder before building.']
@@ -208,7 +209,7 @@ jobs:
     if (!/compatible\s*=\s*"zmk,keymap"/.test(text)) {
       out.push('The pasted keymap has no node with compatible = "zmk,keymap": check that it is your complete ' + file + '.')
     }
-    const missing = [...new Set([...text.matchAll(/^[ \t]*#[ \t]*include[ \t]*(<([^>\r\n]{1,120})>|"[^"\r\n]{1,120}")/gm)]
+    const missing = [...new Set([...text.matchAll(/^[ \t]*#[ \t]*include[ \t]*(<([\w.\/+-]{1,120})>|"[\w.\/+ -]{1,120}")/gm)]
       .filter(([, , system]) => system === undefined || !zmkInclude.test(system)).map(([, name]) => name))]
     if (missing.length) {
       out.push('The pasted keymap includes ' + missing.slice(0, 5).join(', ') + (missing.length > 5 ? ' and ' + (missing.length - 5) + ' more' : '') +

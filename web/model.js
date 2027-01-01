@@ -40,6 +40,8 @@ export function keymapProblem(text) {
   const bytes = new TextEncoder().encode(text).length
   if (bytes > keymapLimit) return 'Keymaps up to 64 KiB only: this one is ' + Math.ceil(bytes / 1024) + ' KiB.'
   if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) return 'This is not a text file: a .keymap file is plain text.'
+  // They reorder text on screen, so that a keymap could read differently from what it does.
+  if (/[\u202a-\u202e\u2066-\u2069]/.test(text)) return 'This keymap has hidden text-direction characters: remove them first.'
   return ''
 }
 
