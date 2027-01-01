@@ -10,8 +10,8 @@ static struct {
     int8_t head;      /* glyph-row of the stream head, may run past ROWS */
     uint8_t trail;    /* stream length in glyphs */
     uint8_t period;   /* frames per one-row advance */
-    uint16_t glyph[ROWS];
-} cols[COLS];
+    uint16_t glyph[PANIM_CAPACITY(PANIM_H) / 6];
+} cols[PANIM_CAPACITY(PANIM_W) / 4];
 
 static void respawn(int c) {
     cols[c].head = -(int8_t)(panim_rand() % 6);

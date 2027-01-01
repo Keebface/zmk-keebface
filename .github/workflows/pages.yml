@@ -1,0 +1,190 @@
+# Tests and builds Keebface Studio (web/) and the prebuilt firmware, and publishes both to GitHub
+# Pages. Pull requests run the same tests and firmware builds without publishing.
+name: Designer on GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - web/**
+      - src/**
+      - scripts/**
+      # build-web.py reads the effect names from the README table.
+      - README.md
+      # The firmware builds compile this module.
+      - CMakeLists.txt
+      - Kconfig*
+      - zephyr/**
+      - .github/workflows/pages.yml
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# One deployment at a time; a newer push to a pull request replaces its running check.
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('pages-{0}', github.ref) || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.configs.outputs.matrix }}
+      workspace: ${{ steps.configs.outputs.workspace }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - uses: mlugg/setup-zig@d1434d08867e3ee9daa34448df10607b98908d29 # v2.2.1
+        with:
+          version: 0.14.1
+          # build-web.py keeps its own Zig cache in tmp/zig-cache.
+          use-cache: false
+
+      - name: Build WebAssembly renderers
+        run: python3 scripts/build-web.py
+
+      # After the build: the live-link tests run the firmware's decoder as WebAssembly.
+      - name: Test editor logic
+        run: node --test web/test/
+
+      # The Studio's exporter writes the zmk-config folder of every prebuilt variant.
+      - name: Generate firmware configs
+        id: configs
+        run: |
+          echo "matrix=$(node scripts/firmware.mjs configs "$RUNNER_TEMP/configs")" >> "$GITHUB_OUTPUT"
+          # Everything pinned that defines the west workspace: the ZMK and Miryoku commits.
+          echo "workspace=$(node -p "const h = require('./web/hardware.json'); h.zmk + '-' + h.miryoku.revision")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: configs
+          path: ${{ runner.temp }}/configs/
+          retention-days: 1
+
+      # Publish the app without its tests. The published Studio exports configs that pin the module
+      # to the commit it was built from; the repository's hardware.json keeps main.
+      - name: Stage site
+        run: |
+          mkdir -p "$RUNNER_TEMP/site"
+          cp -R web/. "$RUNNER_TEMP/site/"
+          rm -rf "$RUNNER_TEMP/site/test"
+          node scripts/firmware.mjs pin "$RUNNER_TEMP/site/hardware.json" "$GITHUB_SHA"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: site
+          path: ${{ runner.temp }}/site/
+          retention-days: 1
+
+  # scripts/build-firmware.sh, the same build as on a developer's machine, one job per variant. It
+  # follows ZMK's build-user-config.yml at the ZMK commit in web/hardware.json. ZMK, Zephyr and
+  # Miryoku code runs here, with the read-only token and no credentials on disk.
+  firmware:
+    needs: web
+    runs-on: ubuntu-latest
+    container:
+      image: zmkfirmware/zmk-build-arm:4.1@sha256:edb1c953438c6f720ddb79c3762f3972013b7fbbaf4fff3592fc869983e7afc5
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.web.outputs.matrix) }}
+    name: firmware (${{ matrix.variant }})
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: configs
+          path: ${{ runner.temp }}/configs
+
+      # The script's default cache folders. The workspace key holds the pinned ZMK and Miryoku
+      # commits, with no fallback to another key. Zephyr comes from a ZMK branch: the build records
+      # the commit it used, and firmware/index.json publishes it.
+      - name: Cache west workspace
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: tmp/zmk-workspace
+          key: zmk-workspace-${{ needs.web.outputs.workspace }}
+
+      # Pull requests only: a published build never takes object files from an earlier build.
+      - name: Cache compiler output
+        if: github.event_name == 'pull_request'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        continue-on-error: true
+        with:
+          path: tmp/ccache
+          key: ccache-${{ needs.web.outputs.workspace }}-${{ matrix.variant }}-${{ github.run_id }}
+          restore-keys: ccache-${{ needs.web.outputs.workspace }}-${{ matrix.variant }}-
+
+      - name: Build firmware
+        env:
+          VARIANT: ${{ matrix.variant }}
+        run: scripts/build-firmware.sh "$RUNNER_TEMP/configs" "$VARIANT"
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: firmware-${{ matrix.variant }}
+          path: |
+            tmp/firmware/*.uf2
+            tmp/firmware/revisions.txt
+          if-no-files-found: error
+          retention-days: 7
+
+  site:
+    needs: firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: site
+          path: ${{ runner.temp }}/site
+
+      # One folder per artifact. The manifest step reads only the folders named firmware-<variant id>
+      # and takes from each exactly the files that variant builds, so nothing else reaches the site.
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: firmware-*
+          path: ${{ runner.temp }}/artifacts
+
+      # Fails when a variant's file is missing or an artifact holds anything else, so a pull request
+      # checks the whole set.
+      - name: Write firmware manifest
+        run: node scripts/firmware.mjs manifest "$RUNNER_TEMP/artifacts" "$RUNNER_TEMP/site/firmware" "$GITHUB_SHA"
+
+      - if: github.event_name != 'pull_request'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: ${{ runner.temp }}/site/
+
+  deploy:
+    if: github.event_name != 'pull_request'
+    needs: site
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

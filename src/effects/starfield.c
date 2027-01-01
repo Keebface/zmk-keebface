@@ -5,7 +5,7 @@
 #define STARS 42
 
 static struct {
-    uint8_t x;
+    uint16_t x;
     int16_t y;
     uint8_t speed; /* 1..3 px per frame; streak length = 2 * speed */
 } stars[STARS];

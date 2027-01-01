@@ -1,0 +1,198 @@
+menuconfig ZMK_PANIM_LAYOUT
+    bool "Compose status widgets and animation on one portrait screen"
+    select ZMK_WPM if !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
+    help
+      Use the full display canvas. Coordinates start at the top left in
+      portrait orientation. Set a widget's X to -1 to omit it.
+
+if ZMK_PANIM_LAYOUT
+
+config ZMK_PANIM_HIDE_EFFECT
+    bool "Show widgets only"
+
+config ZMK_PANIM_INVERT_SCREEN
+    bool "Invert the whole screen"
+    help
+      Swaps black and white on the whole display: the background, the
+      widgets and the animation. For example for dark graphics on a light
+      nice!view, like ZMK's stock screen. ZMK_PANIM_INVERT inverts only the
+      animation rectangle and combines with this option.
+
+config ZMK_PANIM_LEFT
+    int "Animation left edge"
+    default 0
+
+config ZMK_PANIM_TOP
+    int "Animation top edge"
+    default 0
+
+config ZMK_PANIM_BATTERY_X
+    int "Battery X"
+    default -1
+
+config ZMK_PANIM_BATTERY_Y
+    int "Battery Y"
+    default 0
+
+choice ZMK_PANIM_BATTERY_STYLE
+    prompt "Battery style"
+    default ZMK_PANIM_BATTERY_STYLE_PERCENT
+
+config ZMK_PANIM_BATTERY_STYLE_PERCENT
+    bool "Icon with percentage (30x10)"
+
+config ZMK_PANIM_BATTERY_STYLE_ICON
+    bool "Icon only (16x10)"
+
+endchoice
+
+config ZMK_PANIM_LINK_X
+    int "Bluetooth X"
+    default -1
+
+config ZMK_PANIM_LINK_Y
+    int "Bluetooth Y"
+    default 0
+
+config ZMK_PANIM_LAYER_X
+    int "Layer X"
+    default -1
+
+config ZMK_PANIM_LAYER_Y
+    int "Layer Y"
+    default 0
+
+choice ZMK_PANIM_LAYER_STYLE
+    prompt "Layer style"
+    default ZMK_PANIM_LAYER_STYLE_NUMBER
+
+config ZMK_PANIM_LAYER_STYLE_NUMBER
+    bool "Layer number (30x12)"
+
+config ZMK_PANIM_LAYER_STYLE_DOTS
+    bool "One dot per layer, up to 10 (29x11)"
+
+config ZMK_PANIM_LAYER_STYLE_NAME
+    bool "Layer name from the keymap (30x12)"
+    help
+      Shows the active layer's display-name in an uppercase pixel font:
+      up to four characters wide, otherwise up to seven narrow. Falls
+      back to the layer number when the layer has no name.
+
+endchoice
+
+config ZMK_PANIM_PROFILE_X
+    int "BT profile X"
+    default -1
+
+config ZMK_PANIM_PROFILE_Y
+    int "BT profile Y"
+    default 0
+
+choice ZMK_PANIM_PROFILE_STYLE
+    prompt "BT profile style"
+    default ZMK_PANIM_PROFILE_STYLE_NUMBER
+
+config ZMK_PANIM_PROFILE_STYLE_NUMBER
+    bool "P and the profile number (14x12)"
+
+config ZMK_PANIM_PROFILE_STYLE_DOTS
+    bool "One bar per profile (27x7)"
+
+endchoice
+
+config ZMK_PANIM_WPM_X
+    int "Typing speed X"
+    default -1
+
+config ZMK_PANIM_WPM_Y
+    int "Typing speed Y"
+    default 0
+
+config ZMK_PANIM_GRAPH_X
+    int "WPM graph X"
+    default -1
+
+config ZMK_PANIM_GRAPH_Y
+    int "WPM graph Y"
+    default 0
+
+config ZMK_PANIM_MODS_X
+    int "Modifiers X"
+    default -1
+
+config ZMK_PANIM_MODS_Y
+    int "Modifiers Y"
+    default 0
+
+config ZMK_PANIM_PUP_X
+    int "Pixel pup X"
+    default -1
+
+config ZMK_PANIM_PUP_Y
+    int "Pixel pup Y"
+    default 0
+
+config ZMK_PANIM_CAT_X
+    int "Drum cat X"
+    default -1
+
+config ZMK_PANIM_CAT_Y
+    int "Drum cat Y"
+    default 0
+
+config ZMK_PANIM_LIVE
+    bool "Live mode: change the displays from Keebface Studio"
+    help
+      Compiles every effect and takes the layout from a design that
+      Keebface Studio sends, instead of from the settings above, which
+      stay the design shown until one arrives. Turn it on for both halves
+      of a split keyboard.
+
+      Studio talks to the central half over USB. The central half keeps
+      the peripheral's design and passes it on over the split link, so
+      the peripheral never needs a cable. A design can be stored in
+      flash; each half then shows it from power-on. On a Corne with
+      nice!view it costs 29 KB of flash and 22 KB of RAM on the central
+      half, 23 KB of flash and 12 KB of RAM on the peripheral half.
+
+      The central half (or a keyboard that is not split) needs a USB
+      serial port in the devicetree, for example in
+      config/<shield>_left.overlay of your zmk-config:
+
+        / { chosen { panim,live-uart = &panim_live_uart; }; };
+        &zephyr_udc0 {
+            panim_live_uart: panim_live_uart {
+                compatible = "zephyr,cdc-acm-uart";
+            };
+        };
+
+      The peripheral half needs no overlay.
+
+if ZMK_PANIM_LIVE
+
+config ZMK_PANIM_LIVE_STACK_SIZE
+    int "Stack size of the live mode work queue"
+    default 1536
+    help
+      The thread that stores designs in flash, answers long requests
+      and sends the relay messages. Its deepest call, a settings write
+      that starts NVS garbage collection, needs about 830 bytes by GCC's
+      stack usage analysis at ZMK 603bc3c; the rest is room for an
+      exception frame and for logging.
+
+config ZMK_PANIM_LIVE_USB
+    def_bool ZMK_USB && (!ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL)
+    select SERIAL
+    select UART_INTERRUPT_DRIVEN
+    select USB_CDC_ACM
+
+config ZMK_PANIM_LIVE_RELAY_SEND
+    def_bool ZMK_SPLIT && ZMK_SPLIT_ROLE_CENTRAL
+
+config ZMK_PANIM_LIVE_RELAY_RECEIVE
+    def_bool ZMK_SPLIT && !ZMK_SPLIT_ROLE_CENTRAL
+
+endif # ZMK_PANIM_LIVE
+
+endif # ZMK_PANIM_LAYOUT

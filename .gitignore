@@ -1,0 +1,6 @@
+/tmp/
+/web/wasm/
+/.claude/
+__pycache__/
+/web/test/*.wasm
+/web/firmware/

@@ -1,12 +1,13 @@
 config ZMK_PANIM
     bool "Peripheral animations (runtime-rendered)"
     default n
+    depends on ZMK_DISPLAY_STATUS_SCREEN_CUSTOM
     select LV_USE_CANVAS
     help
-      Procedural animations for the peripheral display, computed live on
-      the MCU instead of stored as frames. Integrates with zmk-nice-oled
-      (set CONFIG_NICE_OLED_EXTERNAL_WIDGET=y there) or standalone via
-      ZMK_PANIM_STANDALONE.
+      Procedural animations for a keyboard display, computed live on the
+      MCU instead of stored as frames. The module provides ZMK's custom
+      status screen, so it needs CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y
+      and cannot be combined with another module that provides that screen.
 
 if ZMK_PANIM
 
@@ -16,12 +17,6 @@ choice ZMK_PANIM_EFFECT
 
 config ZMK_PANIM_EFFECT_PLASMA
     bool "Plasma (sine interference bands)"
-
-config ZMK_PANIM_EFFECT_RULE30
-    bool "Rule 30 cellular automaton waterfall"
-
-config ZMK_PANIM_EFFECT_SIERPINSKI
-    bool "Sierpinski triangle infinite zoom"
 
 config ZMK_PANIM_EFFECT_LISSAJOUS
     bool "Lissajous curve weave"
@@ -41,10 +36,75 @@ config ZMK_PANIM_EFFECT_CUBE
 config ZMK_PANIM_EFFECT_ROTOZOOM
     bool "Rotozoomer checkerboard"
 
-config ZMK_PANIM_EFFECT_RAIN
-    bool "Rain on a window"
+config ZMK_PANIM_EFFECT_HELIX
+    bool "Double helix (rotating strands with connecting rungs)"
+
+config ZMK_PANIM_EFFECT_PENDULUM
+    bool "Pendulum (phase-shifted pendulum wave)"
+
+config ZMK_PANIM_EFFECT_CHLADNI
+    bool "Chladni (standing-wave nodal patterns)"
+
+config ZMK_PANIM_EFFECT_WAVEFRONTS
+    bool "Wavefronts (expanding rings from two moving sources)"
+
+config ZMK_PANIM_EFFECT_TREFOIL
+    bool "Trefoil (spinning knot with hidden crossings)"
+
+config ZMK_PANIM_EFFECT_SATURN
+    bool "Saturn (tilted globe with rings and an orbiting moon)"
+
+config ZMK_PANIM_EFFECT_TUNNEL
+    bool "Tunnel (twisting octagonal gates)"
+
+config ZMK_PANIM_EFFECT_RIDGELINE
+    bool "Ridgeline (scrolling terrain and perspective grid)"
+
+config ZMK_PANIM_EFFECT_GYROSCOPE
+    bool "Gyroscope (independently rotating gimbal rings)"
+
+config ZMK_PANIM_EFFECT_KOCH
+    bool "Koch snow (drifting snowflake fractals)"
+
+config ZMK_PANIM_EFFECT_HILBERT
+    bool "Hilbert (tracers following a space-filling curve)"
+
+config ZMK_PANIM_EFFECT_VORTEX
+    bool "Vortex (rotating logarithmic spiral)"
+
+config ZMK_PANIM_EFFECT_MOIRE
+    bool "Moiré (interference between two circular gratings)"
+
+config ZMK_PANIM_EFFECT_VORONOI
+    bool "Voronoi (moving cells and seed points)"
+
+config ZMK_PANIM_EFFECT_TRUCHET
+    bool "Truchet (scrolling quarter-circle tiles)"
+
+config ZMK_PANIM_EFFECT_KALEIDOSCOPE
+    bool "Kaleidoscope (eightfold mirrored waves)"
+
+config ZMK_PANIM_EFFECT_MOON
+    bool "Moon phase (lunar phases above rippling water)"
+
+config ZMK_PANIM_EFFECT_SHOAL
+    bool "Shoal (swimming fish and rising bubbles)"
+
+config ZMK_PANIM_EFFECT_IMAGE
+    bool "Still image (1-bit bitmap from ZMK_PANIM_IMAGE_DATA)"
 
 endchoice
+
+config ZMK_PANIM_IMAGE_DATA
+    string "Still image bits as hex"
+    depends on ZMK_PANIM_EFFECT_IMAGE
+    default ""
+    help
+      WIDTH x HEIGHT bits, row-major from the top-left in portrait
+      orientation, most significant bit of each byte first, rows not
+      padded, the final byte zero-padded; written as lowercase hex, two
+      characters per byte. A set bit is a lit pixel. Missing or invalid
+      characters count as unlit. 68x160 needs 2720 characters.
 
 config ZMK_PANIM_WIDTH
     int "Animation width in portrait pixels"
@@ -57,8 +117,7 @@ config ZMK_PANIM_HEIGHT
     int "Animation height in portrait pixels"
     default 80
     help
-      Height along the long axis of the display (max 128 on a 128x32 OLED,
-      but leave room for status widgets in companion mode).
+      Height along the long axis of the display (max 128 on a 128x32 OLED).
 
 config ZMK_PANIM_X
     int "Canvas X position (landscape screen coordinates)"
@@ -86,13 +145,24 @@ config ZMK_PANIM_ROTATE_180
       Flip the animation for displays mounted the other way around, e.g.
       when motion runs toward the wrong end of the screen.
 
-config ZMK_PANIM_STANDALONE
-    bool "Provide the ZMK custom status screen (no zmk-nice-oled)"
-    default n
+config ZMK_PANIM_DISPLAY_SLEEP_TIMEOUT
+    int "Milliseconds without a key press before the display sleeps"
+    default 300000
+    range 0 86400000
     help
-      Compiles this module's own minimal status screen showing only the
-      animation. Requires CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y and
-      must not be combined with another module that provides the custom
-      status screen (e.g. zmk-nice-oled).
+      After this long without a key press on this half the display sleeps,
+      to save battery: the screen is cleared and the animation and widgets
+      stop. A display that can switch off (an SSD1306 OLED) is switched
+      off; a memory LCD without an enable pin, such as the nice!view, shows
+      an empty screen. The next key press, or a design pushed in live mode,
+      wakes it. 0 never sleeps. Until then the animation keeps running.
+
+      The countdown starts when ZMK reports the keyboard idle, so a value
+      below CONFIG_ZMK_IDLE_TIMEOUT (30 seconds by default) acts as that
+      timeout. ZMK itself switches an SSD1306 off at its idle timeout
+      (CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE, on by default for that display):
+      set that option to n for this timeout to decide.
+
+rsource "Kconfig.layout"
 
 endif # ZMK_PANIM

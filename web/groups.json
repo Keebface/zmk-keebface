@@ -1,0 +1,6 @@
+[
+  { "id": "retro", "name": "Retro demo-scene", "effects": ["matrix", "plasma", "cube", "tunnel", "rotozoom", "metaballs", "ridgeline"] },
+  { "id": "space", "name": "Space and nature", "effects": ["starfield", "saturn", "moon", "shoal"] },
+  { "id": "physics", "name": "Physics", "effects": ["pendulum", "gyroscope", "wavefronts", "chladni"] },
+  { "id": "geometry", "name": "Geometry and fractals", "effects": ["lissajous", "helix", "trefoil", "kaleidoscope", "truchet", "moire", "voronoi", "vortex", "koch", "hilbert"] }
+]
