@@ -1036,6 +1036,11 @@ async function connect() {
   pushDesign()
 }
 $('connect').onclick=connect
+// Another site can show this page in a frame and steer clicks onto it: no keyboard access there.
+if (top!==self) for (const id of ['connect','keep']) {
+  $(id).disabled=true
+  $(id).title='Open Keebface Studio in its own tab to connect a keyboard.'
+}
 $('keep').onclick=async()=>{
   if (!keyboard) return
   try {

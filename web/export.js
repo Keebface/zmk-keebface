@@ -32,10 +32,13 @@ export const forkOverrides = ({keymap, fork, miryoku}) => keymap === 'miryoku' &
 /** True for a full 40-character commit hash, the only revision that cannot move. */
 export const fullCommit = revision => /^[0-9a-f]{40}$/i.test(revision)
 
-/** Text as literal Markdown: HTML characters become entities, Markdown punctuation is backslash-escaped. */
+/** Text as literal Markdown: HTML characters become entities, Markdown punctuation is backslash-escaped.
+ *  GitHub also links bare web addresses, so "www." and "://" are broken up too (checked against
+ *  GitHub's renderer; a mail address still becomes a mailto link, which no escape prevents). */
 export const markdownText = text => text
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/[\\`*_{}\[\]()#+!|~]/g, c => '\\' + c)
+  .replace(/:(?=\/\/)/g, '\\:').replace(/www(?=\.)/gi, www => www + '\\')
 
 export function exporter(widgets, hardware) {
   const find = (list, id) => hardware[list].find(entry => entry.id === id)

@@ -1,6 +1,6 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {exporter, forkOverrides, keymaps} from '../export.js'
+import {exporter, forkOverrides, keymaps, markdownText} from '../export.js'
 import {editorModel} from '../model.js'
 import * as fx from './fixtures.js'
 
@@ -517,7 +517,12 @@ describe('README.md', () => {
     const readme = files(fx.design({name:'[click](https://evil.example) <img src=x onerror=alert(1)> *b* & `c`'}))['README.md']
 
     assert.equal(lines(readme)[0],
-      '# \\[click\\]\\(https://evil.example\\) &lt;img src=x onerror=alert\\(1\\)&gt; \\*b\\* &amp; \\`c\\`')
+      '# \\[click\\]\\(https\\://evil.example\\) &lt;img src=x onerror=alert\\(1\\)&gt; \\*b\\* &amp; \\`c\\`')
+  })
+
+  it('breaks up bare web addresses, which GitHub would turn into links', () => {
+    assert.equal(markdownText('see www.evil.example or WWW.x.y and ftp://host, not build.yaml: ok'),
+      'see www\\.evil.example or WWW\\.x.y and ftp\\://host, not build.yaml: ok')
   })
 
   it('escapes the checklist items', () => {
