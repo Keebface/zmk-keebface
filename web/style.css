@@ -48,9 +48,10 @@ button:disabled{opacity:.35;cursor:default}
 button:hover:enabled,select:hover{--b:var(--lavender);--f:color-mix(in srgb,var(--blue) 8%,transparent);color:var(--text)}
 button:active:enabled{--f:color-mix(in srgb,var(--blue) 14%,transparent)}
 button[aria-pressed=true]{--b:var(--accent);--f:color-mix(in srgb,var(--accent) 12%,transparent);color:var(--accent)}
-button.primary{--b:var(--accent);--f:var(--accent);color:var(--bg);font:700 14px var(--title);text-transform:uppercase;letter-spacing:.07em}
-button.primary:hover:enabled{--b:#89dceb;--f:#89dceb;color:var(--bg)}
-button.primary:active:enabled{--f:color-mix(in srgb,var(--accent) 80%,var(--bg))}
+/* Yellow is the brand and the main action, as on keebface.com; sky and mauve mark the halves. */
+button.primary{--b:var(--highlight);--f:var(--highlight);color:var(--bg);font:700 14px var(--title);text-transform:uppercase;letter-spacing:.07em}
+button.primary:hover:enabled{--b:#fbecc8;--f:#fbecc8;color:var(--bg)}
+button.primary:active:enabled{--f:color-mix(in srgb,var(--highlight) 80%,var(--bg))}
 
 :focus-visible{outline:2px solid var(--highlight);outline-offset:2px}
 input:focus-visible{outline:2px solid var(--highlight);outline-offset:0}
@@ -74,7 +75,7 @@ header,footer{background:var(--panel);padding:0 22px}
 header{position:relative;z-index:3;min-height:66px;border-bottom:1px solid var(--line);box-shadow:0 2px 0 var(--bg),0 3px 0 var(--surface0)}
 .brand,h2,h3{font:700 19px var(--title);text-transform:uppercase;letter-spacing:.06em;margin:0}
 .brand{font-size:21px;letter-spacing:.05em;white-space:nowrap;gap:12px;color:var(--text);align-self:stretch;padding-right:22px;border-right:1px solid var(--surface0)}
-.brand b{color:var(--accent)}
+.brand b{color:var(--highlight)}
 /* Title-block cell: small uppercase label in the top-left corner. */
 .project{position:relative;align-self:stretch;margin-left:-10px;padding:12px 14px 0 18px;gap:5px;color:var(--dim);border-right:1px solid var(--surface0)}
 .project:before{content:"Drawing title";position:absolute;top:7px;left:18px;font:9px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--overlay)}
