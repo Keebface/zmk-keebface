@@ -24,6 +24,9 @@ BUILD_ASSERT(DT_HAS_CHOSEN(panim_live_uart),
 #define BOOTLOADER "bootload"
 /* Time for the acknowledgement to leave over USB before the restart cuts the port. */
 #define BOOTLOADER_DELAY_MS 200
+/* Off unless asked for: the request lets a program on the host start a firmware update. */
+#define BOOTLOADER_ALLOWED                                                                         \
+    (IS_ENABLED(CONFIG_ZMK_PANIM_LIVE_BOOTLOADER) && zmk_behavior_get_binding(BOOTLOADER))
 
 static const struct device *const uart = DEVICE_DT_GET(DT_CHOSEN(panim_live_uart));
 
@@ -133,7 +136,7 @@ static bool valid(uint8_t type, int screen_w, int screen_h) {
 }
 
 static uint8_t hello_flags(void) {
-    uint8_t flags = zmk_behavior_get_binding(BOOTLOADER) ? PANIM_WIRE_HAS_BOOTLOADER : 0;
+    uint8_t flags = BOOTLOADER_ALLOWED ? PANIM_WIRE_HAS_BOOTLOADER : 0;
 #if RELAY
     flags |= PANIM_WIRE_HAS_PEER | (panim_relay_connected() ? PANIM_WIRE_PEER_CONNECTED : 0);
 #endif
@@ -162,10 +165,7 @@ static void handle(void) {
         defer(wire.type);
         return;
     case PANIM_WIRE_BOOTLOADER:
-        if (!zmk_behavior_get_binding(BOOTLOADER)) {
-            reply_status(wire.type, PANIM_WIRE_FAILED);
-            return;
-        }
+        if (!BOOTLOADER_ALLOWED) break;
         reply_status(wire.type, PANIM_WIRE_OK);
         k_work_schedule(&bootloader_work, K_MSEC(BOOTLOADER_DELAY_MS));
         return;
@@ -178,15 +178,17 @@ static void handle(void) {
     case PANIM_WIRE_PEER_RESET:
         panim_relay_offer(NULL, 0);
         __fallthrough;
+    case PANIM_WIRE_PEER_BOOTLOADER:
+        if (!BOOTLOADER_ALLOWED) break;
+        __fallthrough;
     case PANIM_WIRE_PEER_GET:
     case PANIM_WIRE_PEER_SAVE:
-    case PANIM_WIRE_PEER_BOOTLOADER:
         defer(wire.type);
         return;
 #endif
-    default:
-        reply_status(wire.type, PANIM_WIRE_UNKNOWN_TYPE);
     }
+    /* Also the answer to a bootloader request that this build does not allow. */
+    reply_status(wire.type, PANIM_WIRE_UNKNOWN_TYPE);
 }
 
 static void on_uart(const struct device *dev, void *user_data) {

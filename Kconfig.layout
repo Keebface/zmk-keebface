@@ -177,6 +177,18 @@ config ZMK_PANIM_LIVE_USB
     select UART_INTERRUPT_DRIVEN
     select USB_CDC_ACM
 
+config ZMK_PANIM_LIVE_BOOTLOADER
+    bool "Let Keebface Studio restart the keyboard into its bootloader"
+    depends on ZMK_PANIM_LIVE_USB
+    help
+      Studio can then start a firmware update without a double-tap on the
+      reset button, on this half and through it on the peripheral half.
+      Off by default: with it, any program on the computer that can open
+      the keyboard's serial port can put the keyboard in firmware update
+      mode and write other firmware to it, without anyone touching the
+      keyboard. Turn it on only for the central half, on computers you
+      trust.
+
 config ZMK_PANIM_LIVE_RELAY_SEND
     def_bool ZMK_SPLIT && ZMK_SPLIT_ROLE_CENTRAL
 

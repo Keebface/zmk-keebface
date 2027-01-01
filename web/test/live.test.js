@@ -677,9 +677,9 @@ describe('bootloader', () => {
     await assert.rejects(connection.peer.bootloader(), /Double-tap the reset button/)
   })
 
-  it('reports firmware without a bootloader behaviour', async () => {
-    const {transport} = keyboard({flags:0})
-    await assert.rejects(link(transport).bootloader(), /has no bootloader behaviour/)
+  it('passes a failed restart of the connected half on unchanged', async () => {
+    const {transport} = keyboard({answers:{[request.bootloader]:status.failed}})
+    await assert.rejects(link(transport).bootloader(), error => error.status === status.failed && !/other half/.test(error.message))
   })
 
   it('reports a peripheral that is not connected', async () => {

@@ -183,12 +183,13 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
       {status:reply[0]})
   }
 
-  /** Restarts a half into its UF2 bootloader; the keyboard acknowledges first, then drops off USB. */
+  /** Restarts a half into its UF2 bootloader; the keyboard acknowledges first, then drops off USB.
+   *  Firmware built without CONFIG_ZMK_PANIM_LIVE_BOOTLOADER answers as if it did not know the request. */
   const bootloader = (type, failed) => checked(type).then(() => {}, error => {
     if (error.status === status.unknownType) {
       error.message = 'This keyboard firmware cannot restart into its bootloader on request. ' +
         'Double-tap the reset button instead.'
-    } else if (error.status === status.failed) error.message = failed
+    } else if (failed && error.status === status.failed) error.message = failed
     throw error
   })
 
@@ -215,7 +216,7 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
     /** The blob of the design that the keyboard shows. */
     get: () => checked(request.get).then(reply => reply.subarray(1)),
     /** Restarts the connected half into its bootloader, to copy a firmware file onto it. */
-    bootloader: () => bootloader(request.bootloader, 'The keyboard firmware has no bootloader behaviour.'),
+    bootloader: () => bootloader(request.bootloader),
     /**
      * The peripheral half of a split keyboard, through the central half, which keeps the design and passes
      * it on over the split link. Only when hello() reports `peer`.

@@ -41,7 +41,9 @@ enum panim_wire_type {
 };
 
 enum panim_wire_hello_flag {
-    PANIM_WIRE_HAS_BOOTLOADER = 1, /* BOOTLOADER works: ZMK's &bootloader behaviour exists */
+    /* BOOTLOADER and PEER_BOOTLOADER work: the build allows them (ZMK_PANIM_LIVE_BOOTLOADER)
+     * and ZMK's &bootloader behaviour exists. Without it both answer UNKNOWN_TYPE. */
+    PANIM_WIRE_HAS_BOOTLOADER = 1,
     PANIM_WIRE_HAS_PEER = 2,       /* the PEER_ requests work: central of a split keyboard */
     PANIM_WIRE_PEER_CONNECTED = 4, /* the peripheral half is connected now */
 };
