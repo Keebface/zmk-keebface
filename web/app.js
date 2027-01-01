@@ -1,4 +1,4 @@
-import {clamp,displayName,presets,editorModel,IMAGE,plainName,validRepo,validRevision,validKeymapPath} from './model.js'
+import {clamp,displayName,presets,editorModel,IMAGE,plainName,validRepo,validRevision,validKeymapPath,keymapLimit,keymapProblem} from './model.js'
 import {paint,prepare} from './render.js'
 import {icon} from './icons.js'
 import {exporter,keymaps,miryokuOptions} from './export.js'
@@ -29,7 +29,7 @@ function fail(error) {
   throw error
 }
 const {initial,validate,fit,place,setStyle}=editorModel(widgets,effects,hardware)
-const {files,warnings,shield}=exporter(widgets,hardware)
+const {files,warnings,shield,additions}=exporter(widgets,hardware)
 const title = key => key===IMAGE ? 'Image' : widgets[key]?.name || effects[key]
 const order = item => widgets[item.key]?.id ?? -1
 const find = (list,id) => hardware[list].find(e=>e.id===id)
@@ -628,7 +628,7 @@ $('help').onclick=()=>dialog('Keebface Studio',`
   <p>Drag any item. Drag the corners of an animation to resize it. Items snap to the display and to each other; hold Alt while dragging, or switch off the magnet, to place freely. Select covered items in Layers. Widgets draw over the animation in the order shown. Battery, Layer and BT profile have styles in the inspector.</p>
   <p>Arrows move one pixel, Shift moves five. Delete removes. Space pauses. Use ⌘/Ctrl Z to undo and Shift Z with the same modifier to redo. While you are typing, Space and Backspace count as typing instead.</p>
   <p>Typing on the page drives the WPM and Modifiers widgets live; the readout below the displays says live or simulated. The keyboard button shows both halves at real size, with the keys you press lit.</p>
-  <p>Use the display buttons for resolution and roles. Sync labels mark simulated central data unavailable on a peripheral. Save design downloads the design as JSON. Export firmware picks keyboard, controller and keymap and downloads a zmk-config folder that GitHub Actions builds into .uf2 files.</p>
+  <p>Use the display buttons for resolution and roles. Sync labels mark simulated central data unavailable on a peripheral. Save design downloads the design as JSON. Export firmware picks keyboard, controller and keymap and downloads a zmk-config folder that GitHub Actions builds into .uf2 files, or shows what to add to the zmk-config you already have.</p>
   <p>Widget concepts and performance guidance from Marcos Chow Castro’s zmk-nice-oled. Original sprites and shared C renderers.</p>`)
 $('search').oninput=library
 for (const id of ['effects','widgets','images']) $(id).onclick=()=>{
@@ -674,31 +674,48 @@ function board() {
 }
 $('board').onclick=board
 
+/** Copies the text of `pre`. Without the Clipboard API (it needs HTTPS) the text is selected for copying by hand. */
+function copy(pre,button) {
+  const manual=message=>{getSelection().selectAllChildren(pre);toast(message)}
+  if (!navigator.clipboard?.writeText) return manual('Copying is not available on this page: the text is selected, press Ctrl+C or ⌘C.')
+  navigator.clipboard.writeText(pre.textContent).then(()=>{
+    button.lastChild.textContent='Copied'
+    setTimeout(()=>button.lastChild.textContent='Copy',1600)
+    toast('Copied')
+  },()=>manual('Copy failed: the text is selected, press Ctrl+C or ⌘C.'))
+}
+// New repository or Add to my zmk-config; kept while the page is open.
+let exportMode='repo'
 $('export').onclick=()=>{
   let shown='config/@_left.conf', keymap=doc.build.keymap
   const field=(id,text,placeholder)=>`<label>${text}<input id="${id}" placeholder="${placeholder}" autocomplete="off" spellcheck="false"><span class="warn" id="${id}-why" hidden></span></label>`
-  const form=dialog('Export firmware',`<div class="export-grid"><div>
+  const form=dialog('Export firmware',`<div class="tabs modes"><button type="button" id="mode-repo">New repository</button><button type="button" id="mode-add">Add to my zmk-config</button></div>
+    <div class="export-grid"><div>
       <h3>Hardware</h3>
       ${hardwareFields}
       ${[0,1].map(n=>`<div class="line">${names[n]} display<span class="mini">${displayName(doc.sides[n])} · ${doc.sides[n].w}×${doc.sides[n].h}</span></div>`).join('')}
       <p class="note">Change a display with the button under it in the editor.</p>
-      <h3>Keymap</h3>
+      <div class="stack" id="keymap-section"><h3>Keymap</h3>
       <label>Keymap<select id="keymap"></select></label>
       <div class="stack" id="fork"><div class="line">Use a fork<span class="mini">optional</span></div>
         ${field('fork-repo','Repository','owner/miryoku_zmk')}${field('fork-revision','Revision','main')}
         <p class="note">Leave the repository empty for upstream Miryoku.</p></div>
       <div class="stack" id="remote-group">${field('remote-repo','Repository','owner/zmk-config')}${field('remote-revision','Revision','main')}${field('remote-path','Keymap path','')}</div>
-      <p class="warn" id="pending" hidden></p>
+      <div class="stack" id="own-group"><textarea id="own-text" aria-label="Keymap file contents" autocomplete="off" spellcheck="false"></textarea>
+        <div class="line"><span class="mini" id="own-size"></span><button type="button" id="own-upload">${icon('upload')}Upload .keymap</button></div>
+        <input type="file" id="own-file" accept=".keymap,.dtsi,.txt,text/plain" hidden></div>
+      <p class="warn" id="pending" hidden></p></div>
       <h3>Live mode</h3>
       <label class="line">Live editing over USB (experimental)<input id="live" type="checkbox"></label>
       <p class="note">Adds live mode to the central half: about 32 KB of flash, used from Chrome or Edge.</p>
     </div><div>
-      <div class="line"><h3>Files</h3><button type="button" id="copy">${icon('copy')}Copy</button></div>
+      <div class="stack" id="repo-view"><div class="line"><h3>Files</h3><button type="button" id="copy">${icon('copy')}Copy</button></div>
       <div class="files" id="files"></div>
-      <pre class="code" id="code"></pre>
+      <pre class="code" id="code"></pre></div>
+      <div class="stack" id="add-view"><h3>Add to your zmk-config</h3><p class="note" id="add-intro"></p><div class="stack" id="pieces"></div></div>
     </div></div>
     <div id="warnings"></div>
-    <p class="note">Upload the folder to a GitHub repository and GitHub Actions builds the .uf2 files. The README inside the zip has the details.</p>`,
+    <p class="note" id="repo-note">Upload the folder to a GitHub repository and GitHub Actions builds the .uf2 files. The README inside the zip has the details.</p>`,
     ()=>download(zip(files(doc)),'application/zip','-zmk-config.zip'),'Download zmk-config.zip')
   $('modal').classList.add('wide')
   const build=()=>doc.build
@@ -730,6 +747,8 @@ $('export').onclick=()=>{
   // Pending input lives in the dialog; the design only takes a group once all of it is valid.
   function apply() {
     const v=id=>$(id).value.trim()
+    // The pasted keymap is opaque text: stored as typed, never trimmed, parsed or shown as HTML.
+    const ownText=$('own-text').value, ownProblem=keymapProblem(ownText)
     const forkRepo=v('fork-repo')
     const repoOk=forkRepo==='' || check('fork-repo',validRepo,'repo')
     const revisionOk=check('fork-revision',forkRepo==='' ? ()=>true : validRevision,'revision')
@@ -741,8 +760,10 @@ $('export').onclick=()=>{
       if (forkOk) build().fork={repo:forkRepo,revision:forkRepo?v('fork-revision'):''}
       if (remoteOk) build().remote={repo:v('remote-repo'),revision:v('remote-revision'),path:v('remote-path')}
       if (keymap==='repo' && remoteOk) build().keymap='repo'
+      if (!ownProblem) build().ownKeymap=ownText
     })
-    const pending=keymap==='repo' && !remoteOk ? 'Enter the repository, revision and keymap path to use a keymap from GitHub.'
+    const pending=keymap==='own' && ownProblem ? ownProblem
+      : keymap==='repo' && !remoteOk ? 'Enter the repository, revision and keymap path to use a keymap from GitHub.'
       : keymap==='miryoku' && !forkOk ? 'Complete the fork, or clear its repository to use upstream Miryoku.' : ''
     $('pending').textContent=pending
     $('pending').hidden=!pending
@@ -753,9 +774,65 @@ $('export').onclick=()=>{
   $('live').checked=build().live
   $('live').onchange=()=>{change(()=>build().live=$('live').checked);preview()}
   for (const id of Object.keys(inputs)) $(id).oninput=apply
+  $('own-text').value=build().ownKeymap
+  $('own-text').oninput=apply
+  // The file name is never used: the keymap always goes to config/<shield>.keymap.
+  async function load(file) {
+    if (!file) return
+    if (file.size>keymapLimit) return toast('Keymaps up to 64 KiB only: this file is '+Math.ceil(file.size/1024)+' KiB.')
+    try { $('own-text').value=await file.text() } catch { return toast('This file could not be read.') }
+    apply()
+  }
+  $('own-upload').onclick=()=>$('own-file').click()
+  $('own-file').onchange=e=>{
+    const file=e.target.files[0]
+    e.target.value=''
+    load(file)
+  }
+  // A file dropped on the text area is read, instead of the browser opening it in place of the Studio.
+  $('own-text').ondragover=e=>{ if (e.dataTransfer.types.includes('Files')) e.preventDefault() }
+  $('own-text').ondrop=e=>{
+    if (!e.dataTransfer.files.length) return
+    e.preventDefault()
+    load(e.dataTransfer.files[0])
+  }
+  for (const mode of ['repo','add']) $('mode-'+mode).onclick=()=>{exportMode=mode;preview()}
+  function pieces(list) {
+    $('pieces').replaceChildren(...list.map(({path,note,text})=>{
+      const piece=document.createElement('div'), head=document.createElement('div'), name=document.createElement('b')
+      const button=document.createElement('button'), p=document.createElement('p'), pre=document.createElement('pre')
+      piece.className='stack piece'
+      head.className='line'
+      name.textContent=path
+      button.type='button'
+      button.innerHTML=icon('copy')
+      button.append('Copy')
+      button.setAttribute('aria-label','Copy for '+path)
+      button.onclick=()=>copy(pre,button)
+      p.className='note'
+      p.textContent=note
+      pre.className='code'
+      pre.textContent=text
+      head.append(name,button)
+      piece.append(head,p,pre)
+      return piece
+    }))
+  }
   function preview() {
-    const kb=shield(build()), out=files(doc)
+    const kb=shield(build()), out=files(doc), add=exportMode==='add'
+    for (const mode of ['repo','add']) $('mode-'+mode).setAttribute('aria-pressed',exportMode===mode)
+    $('keymap-section').hidden=$('repo-view').hidden=$('repo-note').hidden=form.querySelector('.primary').hidden=add
+    $('add-view').hidden=!add
+    const extra=add && additions(doc)
+    if (add) {
+      $('add-intro').textContent='Keep your keymap and add these pieces. Paths are relative to the root of your zmk-config; files are named after the ZMK shield '+kb+'.'
+      pieces(extra.pieces)
+    }
     $('remote-path').placeholder='config/'+kb+'.keymap'
+    const ownText=$('own-text').value
+    $('own-text').placeholder='Paste the contents of your '+kb+'.keymap here, upload it, or drop the file here.'
+    const lines=ownText.split('\n').length
+    $('own-size').textContent=ownText ? lines+(lines===1?' line · ':' lines · ')+(new Blob([ownText]).size/1024).toFixed(1)+' KiB' : 'Nothing pasted yet'
     const paths=Object.keys(out)
     const generic=p=>p.replace('config/'+kb,'config/@')
     if (!paths.some(p=>generic(p)===shown)) shown=generic(paths[0])
@@ -771,9 +848,10 @@ $('export').onclick=()=>{
     for (const field of miryokuFields) field.hidden=keymap!=='miryoku'
     $('fork').hidden=keymap!=='miryoku'
     $('remote-group').hidden=keymap!=='repo'
+    $('own-group').hidden=keymap!=='own'
     const n=1-doc.central
     const needs=doc.sides[n].items.filter(i=>remote(i,n)).map(i=>title(i.key))
-    const notes=warnings(doc).concat(needs.length?names[n]+' is the peripheral and shows dashes for '+needs.join(', ')+': it gets no data from the central half.':[])
+    const notes=(add ? extra.warnings : warnings(doc)).concat(needs.length?names[n]+' is the peripheral and shows dashes for '+needs.join(', ')+': it gets no data from the central half.':[])
     $('warnings').replaceChildren(...notes.map(text=>{
       const div=document.createElement('div')
       div.className='warn'
@@ -781,8 +859,7 @@ $('export').onclick=()=>{
       return div
     }))
   }
-  $('copy').onclick=()=>navigator.clipboard.writeText($('code').textContent)
-    .then(()=>toast('Copied'),()=>toast('Copy failed. Select the text and copy it by hand.'))
+  $('copy').onclick=()=>copy($('code'),$('copy'))
   apply()
 }
 $('open').onclick=()=>$('file').click()
@@ -802,21 +879,29 @@ $('file').onchange=async e=>{
 }
 /**
  * A shared design can name repositories whose code is compiled into the firmware and runs in
- * the user's GitHub Actions build. Asks before keeping them; Remove (and Escape) clears them.
+ * the user's GitHub Actions build, and can carry a keymap, whose macros can type anything.
+ * Asks before keeping them; Remove (and Escape) clears them.
  */
 function vetSources(imported,open) {
-  const {fork,remote}=imported.build
+  const {fork,remote,ownKeymap}=imported.build
   const sources=[['Miryoku fork',fork],['Keymap repository',remote]].filter(([,s])=>s.repo)
+    .map(([kind,{repo,revision}])=>kind+': '+repo+' at '+(revision||'(no revision)'))
+  const lines=ownKeymap.split('\n').length
+  if (ownKeymap.trim()) sources.push('A keymap stored in the design: '+lines+(lines===1?' line':' lines'))
   if (!sources.length) return open(imported)
   let keep=false
-  dialog('Code from other repositories',`<p>This design builds its firmware with code from:</p><ul id="sources"></ul>
-    <p>That code is compiled into your firmware and runs during your GitHub Actions build. Keep these repositories only if you trust them.</p>`,
+  dialog('Code in this design',`<p>This design builds its firmware with:</p><ul id="sources"></ul>
+    <pre class="code" id="stored-keymap" hidden></pre>
+    <p>This code is compiled into your firmware, and code from repositories runs during your GitHub Actions build. Keep it only if you trust where the design comes from.</p>`,
     ()=>{keep=true},'Keep')
-  $('sources').replaceChildren(...sources.map(([kind,{repo,revision}])=>{
+  $('sources').replaceChildren(...sources.map(text=>{
     const li=document.createElement('li')
-    li.textContent=kind+': '+repo+' at '+(revision||'(no revision)')
+    li.textContent=text
     return li
   }))
+  // The stored keymap is shown, as text, so that Keep is a decision about code the user has seen.
+  $('stored-keymap').textContent=ownKeymap
+  $('stored-keymap').hidden=!ownKeymap.trim()
   $('cancel').textContent='Remove'
   $('cancel').focus()
   $('modal').addEventListener('close',()=>{
@@ -824,6 +909,7 @@ function vetSources(imported,open) {
       const build=imported.build
       build.fork={repo:'',revision:''}
       build.remote={repo:'',revision:'',path:''}
+      build.ownKeymap=''
       if (build.keymap==='repo') build.keymap='default'
     }
     open(validate(imported))

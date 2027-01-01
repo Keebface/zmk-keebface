@@ -1,6 +1,6 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {exporter, forkOverrides} from '../export.js'
+import {exporter, forkOverrides, keymaps} from '../export.js'
 import {editorModel} from '../model.js'
 import * as fx from './fixtures.js'
 
@@ -485,9 +485,9 @@ describe('warnings', () => {
     assert.equal(warnings(fx.design({build:repoBuild({repo:'someone/zmk-config', revision})})).length, 1)
   })
 
-  it('ask for the own keymap to be copied in', () => {
+  it('ask for the own keymap when none is pasted', () => {
     assert.deepEqual(warnings(fx.design({build:fx.build({keymap:'own'})})),
-      ['Copy your own corne.keymap into the config folder before building.'])
+      ['No keymap pasted yet: paste or upload your corne.keymap, or copy it into the config folder before building.'])
   })
 })
 
@@ -537,7 +537,8 @@ describe('README.md', () => {
   it('lists the warnings under a checklist', () => {
     const readme = files(fx.design({build:fx.build({keymap:'own'})}))['README.md']
 
-    assert.ok(readme.endsWith('## Check before building\n\n- Copy your own corne.keymap into the config folder before building.\n'))
+    assert.ok(readme.endsWith('## Check before building\n\n- No keymap pasted yet: paste or upload your corne.keymap, ' +
+      'or copy it into the config folder before building.\n'))
   })
 })
 
@@ -564,7 +565,7 @@ describe('keyboards that share a ZMK shield', () => {
   })
 
   it('ask for an own keymap under the shield name', () => {
-    assert.ok(warnings(corne5({keymap:'own'})).some(w => w.includes('your own corne.keymap')))
+    assert.ok(warnings(corne5({keymap:'own'})).some(w => w.includes('your corne.keymap')))
   })
 
   it('keep the keyboard id as the shield when none is given', () => {
@@ -647,7 +648,7 @@ describe('live mode', () => {
     const readme = files(live({}, {keymap:'own'}))['README.md']
 
     assert.ok(readme.indexOf('## Live editing over USB') < readme.indexOf('## Check before building'))
-    assert.ok(readme.endsWith('- Copy your own corne.keymap into the config folder before building.\n'))
+    assert.ok(readme.endsWith('or copy it into the config folder before building.\n'))
   })
 
   it('survives saving and opening a design', () => {
@@ -703,5 +704,188 @@ describe('Miryoku options next to a fork', () => {
     const readme = files(fx.design({build:miryokuBuild({nav:'vi'}, {fork})}))['README.md']
 
     assert.ok(readme.includes('- The Miryoku fork someone/my\\_miryoku can set its own options in custom\\_config.h. Your choice for Navigation'))
+  })
+})
+
+describe('own keymap', () => {
+  const keymap = '#include <behaviors.dtsi>\n#include <dt-bindings/zmk/keys.h>\n\n/ {\n  keymap {\n' +
+    '    compatible = "zmk,keymap";\n    base { bindings = <&kp A>; };\n  };\n};\n'
+  const own = (text = keymap, build = {}) => fx.design({build:fx.build({keymap:'own', ownKeymap:text, ...build})})
+  const checks = text => warnings(own(text))
+
+  it('is offered as pasting or uploading', () => {
+    assert.equal(keymaps.own, 'My own keymap: paste or upload')
+  })
+
+  it('goes into the folder unchanged, under the keymap path of the shield', () => {
+    const text = '// </script><img src=x onerror=alert(1)> $(rm -rf ~) ../../etc/passwd\r\n' + keymap
+
+    const out = files(own(text, {keyboard:'corne5'}))
+
+    assert.equal(out['config/corne.keymap'], text)
+    assert.equal(Object.keys(out).filter(p => p.endsWith('.keymap')).length, 1)
+  })
+
+  it('is left out of the folder when nothing is pasted', () => {
+    assert.equal('config/corne.keymap' in files(own('')), false)
+  })
+
+  it('is left out of the folder when only white space is pasted', () => {
+    assert.equal('config/corne.keymap' in files(own(' \n\t\n')), false)
+  })
+
+  it('is left out of the folder while another keymap is chosen', () => {
+    const doc = fx.design({build:fx.build({ownKeymap:keymap})})
+
+    assert.equal('config/corne.keymap' in files(doc), false)
+    assert.deepEqual(warnings(doc), [])
+  })
+
+  it('is named, not copied, in the README', () => {
+    const readme = files(own('// secret-marker\n' + keymap))['README.md']
+
+    assert.ok(readme.includes('- Keymap: Own keymap in config/corne.keymap\n'))
+    assert.equal(readme.includes('secret-marker'), false)
+  })
+
+  it('is named as missing in the README when nothing is pasted', () => {
+    assert.ok(files(own(''))['README.md'].includes('- Keymap: Own keymap, not included\n'))
+  })
+
+  it('survives saving and opening a design', () => {
+    const saved = JSON.parse(files(own())['design.json'])
+
+    assert.equal(editorModel(fx.widgets(), fx.effects(), fx.hardware()).validate(saved).build.ownKeymap, keymap)
+  })
+
+  it('has no warnings when it has a keymap node and includes only ZMK headers', () => {
+    assert.deepEqual(checks(keymap + '# include  <input/processors.dtsi>\n\t#include <dt-bindings/led/led.h>\n'), [])
+  })
+
+  it('asks for a keymap when only white space is pasted', () => {
+    assert.deepEqual(checks('\n  \n'),
+      ['No keymap pasted yet: paste or upload your corne.keymap, or copy it into the config folder before building.'])
+  })
+
+  it('warns when there is no keymap node', () => {
+    assert.deepEqual(checks('#include <behaviors.dtsi>\n/ { combos { compatible = "zmk,combos"; }; };\n'),
+      ['The pasted keymap has no node with compatible = "zmk,keymap": check that it is your complete corne.keymap.'])
+  })
+
+  it('warns about one include that ZMK and the folder lack', () => {
+    assert.deepEqual(checks('#include "../zmk-helpers/helper.h"\n' + keymap),
+      ['The pasted keymap includes "../zmk-helpers/helper.h", which is not part of ZMK or the exported folder: ' +
+        'add this file, or the module it comes from, yourself.'])
+  })
+
+  it('warns about several includes once each, quoted and angle-bracketed', () => {
+    const text = '#include <zmk-helpers/helper.h>\n#include "combos.dtsi"\n#include "combos.dtsi"\n#include <behaviors/num_word.dtsi>\n' + keymap
+
+    assert.deepEqual(checks(text), ['The pasted keymap includes <zmk-helpers/helper.h>, "combos.dtsi", <behaviors/num_word.dtsi>, ' +
+      'which are not part of ZMK or the exported folder: add these files, or the module they come from, yourself.'])
+  })
+
+  it('names at most five missing includes', () => {
+    const text = [1,2,3,4,5,6,7].map(n => '#include "f' + n + '.h"\n').join('') + keymap
+
+    assert.match(checks(text)[0], /^The pasted keymap includes "f1\.h", "f2\.h", "f3\.h", "f4\.h", "f5\.h" and 2 more, which are /)
+  })
+
+  it('ignores an include that does not start a line', () => {
+    assert.deepEqual(checks('// use #include "combos.dtsi" later\n' + keymap), [])
+  })
+
+  it('writes include names into the README as literal text', () => {
+    const readme = files(own('#include "[x](https://evil.example)_<b>.h"\n' + keymap))['README.md']
+
+    assert.ok(readme.includes('includes "\\[x\\]\\(https://evil.example\\)\\_&lt;b&gt;.h", which is'))
+  })
+})
+
+describe('additions to an existing zmk-config', () => {
+  const additions = doc => exporter(fx.widgets(), fx.hardware()).additions(doc)
+  const paths = doc => additions(doc).pieces.map(p => p.path)
+  const text = (doc, path) => additions(doc).pieces.find(p => p.path === path).text
+  const live = (overrides = {}, build = {}) => fx.design({build:fx.build({live:true, ...build}), ...overrides})
+
+  it('lists west.yml twice, the .conf files and build.yaml, each with a note', () => {
+    const {pieces} = additions(fx.design())
+
+    assert.deepEqual(pieces.map(p => p.path), ['config/west.yml', 'config/west.yml', 'config/corne.conf',
+      'config/corne_left.conf', 'config/corne_right.conf', 'build.yaml'])
+    assert.ok(pieces.every(p => p.note && p.text))
+  })
+
+  it('adds the remote of the module under remotes', () => {
+    const [remote] = additions(fx.design()).pieces
+
+    assert.equal(remote.text, '    - name: "example"\n      url-base: https://github.com/example\n')
+    assert.match(remote.note, /^Under remotes\. Skip it when example is already listed\.$/)
+  })
+
+  it('adds ZMK at the tested commit and the module under projects, as in the full west.yml', () => {
+    const projects = additions(fx.design()).pieces[1]
+
+    assert.equal(projects.text, '    - name: "zmk"\n      remote: "zmkfirmware"\n' +
+      '      revision: "0123456789abcdef0123456789abcdef01234567"\n      import: app/west.yml\n' +
+      '    - name: "zmk-peripheral-animations"\n      remote: "example"\n      revision: "main"\n')
+    assert.ok(files(fx.design())['config/west.yml'].includes(projects.text))
+  })
+
+  it('says ZMK must be at main, names the tested commit and the workflow revision', () => {
+    const {note} = additions(fx.design()).pieces[1]
+
+    assert.ok(note.includes('ZMK must be at main'))
+    assert.ok(note.includes('ZMK v0.3 or older'))
+    assert.ok(note.includes('commit 0123456789abcdef0123456789abcdef01234567'))
+    assert.ok(note.includes('build-user-config.yml'))
+  })
+
+  it('has the same .conf and build.yaml text as the full export', () => {
+    const doc = fx.design({left:[fx.animation({key:'saturn'})], right:[fx.battery()], central:1})
+    const out = files(doc)
+
+    for (const path of ['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf', 'build.yaml']) {
+      assert.equal(text(doc, path), out[path])
+    }
+  })
+
+  it('leaves out the settings of a keymap the user does not take along', () => {
+    assert.equal(text(fx.design({build:miryokuBuild()}), 'config/corne.conf').includes('CONFIG_ZMK_POINTING'), false)
+  })
+
+  it('has no keymap warnings, but keeps the others', () => {
+    const doc = fx.design({build:fx.build({keymap:'own', keyboard:'lily58'})})
+
+    assert.deepEqual(additions(doc).warnings, ['Lily58 has not been build-tested with this designer yet.'])
+  })
+
+  it('leaves the design unchanged', () => {
+    const doc = fx.design({build:fx.build({keymap:'own'})})
+
+    additions(doc)
+
+    assert.equal(doc.build.keymap, 'own')
+  })
+
+  it('name the files after the shield of a keyboard that shares one', () => {
+    const doc = fx.design({build:fx.build({keyboard:'corne5'})})
+
+    assert.deepEqual(paths(doc).slice(2, 5), ['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf'])
+  })
+
+  it('has no overlay without live mode', () => {
+    assert.equal(paths(fx.design()).some(p => p.endsWith('.overlay')), false)
+  })
+
+  it('takes the live-mode overlays from the full export, before build.yaml', () => {
+    for (const doc of [live(), live({central:1}), live({}, {keyboard:'corne5'})]) {
+      const overlays = Object.keys(files(doc)).filter(p => p.endsWith('.overlay'))
+      const pieces = additions(doc).pieces
+
+      assert.deepEqual(pieces.slice(5, -1).map(p => p.path), overlays)
+      for (const path of overlays) assert.equal(text(doc, path), files(doc)[path])
+      assert.match(pieces[5].note, /^Live mode\. ZMK loads only one overlay per half/)
+    }
   })
 })

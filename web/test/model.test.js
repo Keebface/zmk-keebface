@@ -1,6 +1,6 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {clamp, displayName, editorModel, IMAGE, plainName, validKeymapPath, validRepo, validRevision} from '../model.js'
+import {clamp, displayName, editorModel, IMAGE, keymapLimit, keymapProblem, plainName, validKeymapPath, validRepo, validRevision} from '../model.js'
 import {bitsLength, emptyBits, resize, validBits} from '../image.js'
 import * as fx from './fixtures.js'
 
@@ -52,11 +52,11 @@ describe('initial', () => {
     assert.deepEqual(model().validate(doc), doc)
   })
 
-  it('defaults the build to a Corne with nice!nano v2, stock keymap and default Miryoku options', () => {
+  it('defaults the build to a Corne with nice!nano v2, stock keymap, default Miryoku options and no pasted keymap', () => {
     const {build} = model().initial()
 
     assert.deepEqual(build, {keyboard:'corne', controller:'nice_nano_v2', keymap:'default', miryoku:fx.noMiryoku(),
-      fork:fx.noFork(), remote:fx.noRemote(), live:false})
+      fork:fx.noFork(), remote:fx.noRemote(), ownKeymap:'', live:false})
   })
 
   it('gives styled widgets their default style', () => {
@@ -376,6 +376,44 @@ describe('validate', () => {
 
   it('rejects invalid repository keymap input while another keymap is chosen', () =>
     invalid(fx.design({build:fx.build({remote:fx.remote({path:'/etc/passwd'})})})))
+
+  it('accepts a pasted keymap', () => {
+    const doc = fx.design({build:fx.build({keymap:'own', ownKeymap:'/ { keymap { compatible = "zmk,keymap"; }; };\n'})})
+
+    assert.deepEqual(model().validate(doc).build, doc.build)
+  })
+
+  it('reads a design saved before pasted keymaps existed as having none', () => {
+    const doc = fx.design({build:fx.build({keymap:'own'})})
+    delete doc.build.ownKeymap
+
+    assert.equal(model().validate(doc).build.ownKeymap, '')
+  })
+
+  it('keeps the pasted keymap while another keymap is chosen', () => {
+    const doc = fx.design({build:fx.build({keymap:'miryoku', ownKeymap:'my keymap'})})
+
+    assert.equal(model().validate(doc).build.ownKeymap, 'my keymap')
+  })
+
+  it('rejects a pasted keymap that is not a string', () => invalid(fx.design({build:fx.build({ownKeymap:42})})))
+
+  it('rejects a pasted keymap larger than the limit', () =>
+    invalid(fx.design({build:fx.build({ownKeymap:'x'.repeat(keymapLimit + 1)})})))
+
+  it('rejects a pasted keymap with control characters', () =>
+    invalid(fx.design({build:fx.build({ownKeymap:'a\0b'})})))
+
+  it('opens the largest design within the 256 KiB file limit of the Open button', () => {
+    const bits = '0'.repeat(40000)
+    const doc = fx.design({left:[fx.image({w:400, h:400, bits})], right:[fx.image({w:400, h:400, bits})],
+      build:fx.build({keymap:'own', ownKeymap:'"'.repeat(keymapLimit)})})
+    doc.sides = doc.sides.map(s => ({...s, w:400, h:400}))
+
+    const text = JSON.stringify(model().validate(doc), null, 2)
+
+    assert.ok(new TextEncoder().encode(text).length <= 262144)
+  })
 
   it('drops unknown fields at every level', () => {
     const doc = fx.design({left:[{...fx.animation(), colour:'red'}, {key:'link', x:30, y:0, w:20, h:10, z:1}]})
@@ -771,5 +809,26 @@ describe('validKeymapPath', () => {
   }
   for (const [name, path] of Object.entries(rejected)) {
     it(`rejects ${name}`, () => assert.equal(validKeymapPath(path), false))
+  }
+})
+
+describe('keymapProblem', () => {
+  const accepted = {'an empty text': '', 'a keymap with tabs and CRLF line ends': '/ {\r\n\tkeymap {};\r\n};\r\n',
+    'text at the limit': 'x'.repeat(keymapLimit), 'accented text at the limit': 'é'.repeat(keymapLimit / 2)}
+  for (const [what, text] of Object.entries(accepted)) {
+    it(`accepts ${what}`, () => assert.equal(keymapProblem(text), ''))
+  }
+
+  it('rejects a non-string', () => assert.equal(keymapProblem(undefined), 'A keymap must be text.'))
+
+  it('measures the size in UTF-8 bytes and reports it in KiB', () => {
+    assert.equal(keymapProblem('é'.repeat(keymapLimit / 2 + 1)), 'Keymaps up to 64 KiB only: this one is 65 KiB.')
+  })
+
+  const binary = {'a NUL': 'a\0b', 'a backspace': 'a\bb', 'a vertical tab': 'a\vb', 'a form feed': 'a\fb',
+    'an escape': 'a\x1bb', 'U+001F': 'a\x1fb'}
+  for (const [what, text] of Object.entries(binary)) {
+    it(`rejects text with ${what} as binary`, () =>
+      assert.equal(keymapProblem(text), 'This is not a text file: a .keymap file is plain text.'))
   }
 })

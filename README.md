@@ -41,16 +41,35 @@ described below.
    Bluetooth profile and connection, modifiers). They drive the browser
    preview only.
 4. Save design downloads the design as JSON. Open loads it again.
-5. Export firmware shows the generated files. Choose keyboard, controller and
-   keymap, then either copy the `.conf` lines into an existing zmk-config or
-   download `zmk-config.zip`.
+5. Export firmware has two modes. **New repository** shows the generated
+   files: choose keyboard, controller and keymap, then download
+   `zmk-config.zip`. **Add to my zmk-config** is for a zmk-config you already
+   build from, with your own keymap: it lists what to add, each with a Copy
+   button (see below).
 6. Upload the contents of the zip, including the hidden `.github` folder, to a
    new GitHub repository. GitHub Actions builds one `.uf2` file per half. The
    README inside the zip lists the remaining steps.
 
 The zip contains `build.yaml`, `config/west.yml`, a shared `.conf` file, one
-`.conf` file per half, a `.keymap` file for Miryoku, an `.overlay` file for
-the central half when live mode is on, the build workflow and `design.json`.
+`.conf` file per half, a `.keymap` file (except for the stock keymap), an
+`.overlay` file for the central half when live mode is on, the build workflow
+and `design.json`.
+
+**Add to my zmk-config** shows, with a note on where each goes:
+
+- the remote and the projects for `config/west.yml`: this module, and ZMK at
+  the build-tested commit. ZMK must be at `main` (see below), and the build
+  workflow must use `build-user-config.yml` at the same revision;
+- the lines for the shared `.conf` file and for the `.conf` file of each half,
+  the same as in the zip;
+- the live-mode overlay, when live mode is on;
+- `build.yaml`, to compare the board and shields of each half with yours.
+
+File names use the ZMK shield, not the keyboard: Corne 5 and Corne 6 both use
+`config/corne.conf`, `config/corne_left.conf` and so on. The pieces leave your
+keymap alone. Copy uses the browser's Clipboard API; where it is not
+available (a page not served over HTTPS or from localhost), the text is
+selected so that you can copy it by hand.
 
 The designer does not build firmware itself. A one-click build from the web
 page is a possible later addition.
@@ -114,8 +133,19 @@ lines in it. Live mode builds, but has not run on a keyboard.
   options itself in its `custom_config.h`, which the generated keymap
   includes before the options of the selects. The dialog and the generated
   README then warn that a select away from its default may have no effect.
-- **Own keymap**: copy your `.keymap` file into the `config` folder before
-  building.
+- **From a GitHub repository**: a `.keymap` file in another repository, by
+  owner/name, revision and path. West checks it out at build time.
+- **My own keymap: paste or upload**: paste the text of your `.keymap` file,
+  pick the file, or drop it on the text field. The export writes it unchanged
+  as `config/<shield>.keymap`. The text is saved in the design (in the
+  browser and in `design.json`), up to 64 KiB; binary files are refused. The
+  dialog warns, without blocking the download, when the text has no
+  `compatible = "zmk,keymap"` node, or when it includes files other than
+  ZMK's own headers (`<behaviors.dtsi>`, `<dt-bindings/...>`,
+  `<input/processors.dtsi>`): those must be added to the folder, or their
+  module to `west.yml`, by hand. With nothing pasted, the export has no
+  `.keymap` file and the README asks you to add one. Opening a design that
+  contains a keymap asks whether to keep it, as for keymap repositories.
 
 ### Widgets on the peripheral
 
