@@ -353,7 +353,7 @@ describe('module pin for the published Studio', () => {
   it('makes the exported west.yml pin the module to the commit', () => {
     const west = exporter(fx.widgets(), pinModule(fx.hardware(), commit)).files(fx.design())['config/west.yml']
 
-    assert.match(west, new RegExp('- name: "zmk-peripheral-animations"\n      remote: "example"\n      revision: "' + commit + '"'))
+    assert.match(west, new RegExp('- name: "zmk-keebface"\n      remote: "example"\n      revision: "' + commit + '"'))
   })
 
   for (const bad of ['main', 'fedcba9', 'x'.repeat(40)]) {

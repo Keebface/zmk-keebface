@@ -4,7 +4,7 @@
 
 ---
 
-# zmk-peripheral-animations
+# zmk-keebface
 
 Procedural animations for ZMK split-keyboard peripheral displays, **computed
 live on the MCU**. Choose one of 25 effects at build time. Only the selected
@@ -483,21 +483,21 @@ manifest:
   remotes:
     - name: zmkfirmware
       url-base: https://github.com/zmkfirmware
-    - name: delneet
-      url-base: https://github.com/delneet
+    - name: keebface
+      url-base: https://github.com/keebface
   projects:
     - name: zmk
       remote: zmkfirmware
       revision: 603bc3c75759ae59ead26d7e772f91157833a2e8
       import: app/west.yml
-    - name: zmk-peripheral-animations
-      remote: delneet
+    - name: zmk-keebface
+      remote: keebface
       revision: main
   self:
     path: config
 ```
 
-Miryoku users: add `"delneet/zmk-peripheral-animations/main"` to the
+Miryoku users: add `"keebface/zmk-keebface/main"` to the
 `modules:` list of your build workflow. Local builds: add the checkout to
 `-DZMK_EXTRA_MODULES`.
 

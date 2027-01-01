@@ -16,7 +16,7 @@ export const effects = () => ({helix:'Helix', saturn:'Saturn', moon:'Moon'})
 
 export const hardware = () => ({
   zmk: '0123456789abcdef0123456789abcdef01234567',
-  module: {name:'zmk-peripheral-animations', owner:'example', revision:'main'},
+  module: {name:'zmk-keebface', owner:'example', revision:'main'},
   miryoku: {revision:'abc123'},
   keyboards: [
     {id:'corne', name:'Corne', mapping:'42/corne', verified:true},

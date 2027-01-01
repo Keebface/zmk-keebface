@@ -35,12 +35,11 @@ done
 mkdir -p "$workspace/config" "$out/build" "$CCACHE_DIR"
 cd "$workspace"
 cp "$configs/west.yml" config/west.yml
-if [ ! -d .west ]; then
-  west init -l config
-  # The exported manifest pins this module at main. West skips that project and every build loads
-  # the checkout as an extra module instead, so the firmware is built from the commit at hand.
-  west config manifest.project-filter -- -zmk-peripheral-animations
-fi
+[ -d .west ] || west init -l config
+# The exported manifest pins this module at main. West skips that project and every build loads
+# the checkout as an extra module instead, so the firmware is built from the commit at hand.
+# Set on every run: a workspace made before the module was renamed still filters the old name.
+west config manifest.project-filter -- -zmk-keebface
 # A stamp, not the manifest itself, records the last complete update: an interrupted one runs again.
 if ! cmp -s config/west.yml .west/updated.yml; then
   west update --fetch-opt=--filter=tree:0
