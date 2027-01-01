@@ -1,6 +1,6 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {exporter, forkOverrides, keymaps, markdownText} from '../export.js'
+import {exporter, forkOverrides, keymaps, markdownText, studioSnippet} from '../export.js'
 import {editorModel} from '../model.js'
 import * as fx from './fixtures.js'
 
@@ -915,5 +915,89 @@ describe('additions to an existing zmk-config', () => {
       for (const path of overlays) assert.equal(text(doc, path), files(doc)[path])
       assert.match(pieces[5].note, /^Live mode\. ZMK loads only one overlay per half/)
     }
+  })
+})
+
+describe('ZMK Studio', () => {
+  const studio = (build = {}, overrides = {}) => fx.design({build:fx.build({studio:true, ...build}), ...overrides})
+  const shared = doc => lines(files(doc)['config/corne.conf'])
+  const readme = doc => files(doc)['README.md']
+  const additions = doc => exporter(fx.widgets(), fx.hardware()).additions(doc)
+  const piece = (doc, path) => additions(doc).pieces.find(p => p.path === path)
+
+  it('is left out of the .conf files, build.yaml and the README when off', () => {
+    const out = files(fx.design({build:fx.build({live:true})}))
+
+    assert.equal(Object.values(out).some(text => /ZMK_STUDIO|snippet|zmk\.studio/.test(text)), false)
+  })
+
+  it('is turned on in the shared .conf', () => {
+    assert.ok(shared(studio()).includes('CONFIG_ZMK_STUDIO=y'))
+  })
+
+  it('gives the left central half the snippet in build.yaml, and the right half none', () => {
+    assert.equal(files(studio())['build.yaml'], 'include:\n' +
+      '  - board: nice_nano//zmk\n    shield: corne_left nice_view_adapter nice_view\n    snippet: ' + studioSnippet + '\n' +
+      '  - board: nice_nano//zmk\n    shield: corne_right nice_view_adapter nice_view\n')
+  })
+
+  it('gives a right central half the snippet, and the left half none', () => {
+    const yaml = files(studio({}, {central:1}))['build.yaml']
+
+    assert.match(yaml, /corne_right nice_view_adapter nice_view\n    snippet: studio-rpc-usb-uart\n$/)
+    assert.equal(yaml.match(/snippet/g).length, 1)
+  })
+
+  for (const keymap of ['default', 'miryoku']) {
+    it('turns the lock off for the generated ' + keymap + ' keymap, which has no &studio_unlock key', () => {
+      assert.ok(shared(studio({keymap})).includes('CONFIG_ZMK_STUDIO_LOCKING=n'))
+      assert.match(readme(studio({keymap})), /has none, so `CONFIG_ZMK_STUDIO_LOCKING=n` turns the lock off/)
+    })
+  }
+
+  for (const build of [{keymap:'own', ownKeymap:'/ { keymap { compatible = "zmk,keymap"; }; };'}, {keymap:'repo', remote:fx.remote()}]) {
+    it('keeps the lock for a ' + build.keymap + ' keymap and asks for a &studio_unlock key in the README', () => {
+      assert.equal(shared(studio(build)).some(l => l.includes('LOCKING')), false)
+      assert.match(readme(studio(build)), /your keymap needs a `&studio_unlock` key to unlock it, or add `CONFIG_ZMK_STUDIO_LOCKING=n` to `config\/corne\.conf`/)
+    })
+  }
+
+  it('is explained in the README: zmk.studio, the browsers, the central half and the meaning of no lock', () => {
+    const text = readme(studio({}, {central:1}))
+
+    assert.match(text, /## Change keys with ZMK Studio/)
+    assert.match(text, /The right half is built with ZMK Studio/)
+    assert.match(text, /Open https:\/\/zmk\.studio in Chrome or Edge and connect over USB/)
+    assert.match(text, /anyone who can reach the keyboard over USB, or over Bluetooth once paired, can change its keys/)
+  })
+
+  it('warns in the README about the two ports with the same name when live mode is on too', () => {
+    assert.match(readme(studio({live:true})), /two serial ports with the same name.*pick the other one/)
+    assert.doesNotMatch(readme(studio()), /two serial ports/)
+  })
+
+  it('survives saving and opening a design', () => {
+    const model = editorModel(fx.widgets(), fx.effects(), fx.hardware())
+
+    assert.equal(model.validate(JSON.parse(files(studio())['design.json'])).build.studio, true)
+  })
+
+  it('reaches the pieces for an existing zmk-config with the lock on, as that keymap is the user\'s own', () => {
+    const conf = lines(piece(studio(), 'config/corne.conf').text)
+
+    assert.ok(conf.includes('CONFIG_ZMK_STUDIO=y'))
+    assert.equal(conf.some(l => l.includes('LOCKING')), false)
+    assert.match(piece(studio(), 'config/corne.conf').note, /needs a &studio_unlock key/)
+  })
+
+  it('reaches the build.yaml piece with the snippet, and says so in its note', () => {
+    const yaml = piece(studio(), 'build.yaml')
+
+    assert.equal(yaml.text, files(studio())['build.yaml'])
+    assert.match(yaml.note, /the ZMK Studio snippet of the central half/)
+  })
+
+  it('leaves the notes of the pieces for an existing zmk-config alone when off', () => {
+    assert.doesNotMatch(piece(fx.design(), 'config/corne.conf').note + piece(fx.design(), 'build.yaml').note, /Studio/)
   })
 })

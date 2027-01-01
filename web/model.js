@@ -68,7 +68,7 @@ export function editorModel(widgets, effects, hardware) {
             element('layer',3,139), element('mods',35,140)]),
       side([element('saturn',2,27,64,126)])
     ], build:{keyboard:'corne', controller:'nice_nano_v2', keymap:'default', miryoku,
-      fork:{repo:'', revision:''}, remote:{repo:'', revision:'', path:''}, ownKeymap:'', live:false}}
+      fork:{repo:'', revision:''}, remote:{repo:'', revision:'', path:''}, ownKeymap:'', live:false, studio:false}}
   }
 
   function validBuild(build, check) {
@@ -91,10 +91,12 @@ export function editorModel(widgets, effects, hardware) {
     check(field(remote.repo, validRepo) && field(remote.revision, validRevision) && field(remote.path, validKeymapPath))
     // Live mode is absent from designs saved before it existed: absent means off.
     check(build.live === undefined || typeof build.live === 'boolean')
+    // ZMK Studio is absent from designs saved before it existed: absent means off.
+    check(build.studio === undefined || typeof build.studio === 'boolean')
     // The pasted keymap is absent from designs saved before it existed, and stays while another keymap is chosen.
     check(build.ownKeymap === undefined || keymapProblem(build.ownKeymap) === '')
     return {keyboard:build.keyboard, controller:build.controller, keymap:build.keymap, miryoku, fork, remote,
-      ownKeymap:build.ownKeymap ?? '', live:build.live === true}
+      ownKeymap:build.ownKeymap ?? '', live:build.live === true, studio:build.studio === true}
   }
 
   function validate(doc) {

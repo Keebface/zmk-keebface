@@ -25,6 +25,11 @@ const liveOverlay = `/ { chosen { panim,live-uart = &panim_live_uart; }; };
 };
 `
 
+/** ZMK's snippet that gives ZMK Studio a USB serial port on the central half. */
+export const studioSnippet = 'studio-rpc-usb-uart'
+/** The keymaps this exporter writes itself. They have no &studio_unlock key, so ZMK Studio's lock stays off. */
+const generatedKeymaps = ['default', 'miryoku']
+
 /** Labels of the Miryoku options set away from their default while a fork is the Miryoku source. */
 export const forkOverrides = ({keymap, fork, miryoku}) => keymap === 'miryoku' && fork.repo
   ? Object.keys(miryokuOptions).filter(k => miryoku[k]).map(k => miryokuOptions[k].label) : []
@@ -39,6 +44,7 @@ export const markdownText = text => text
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
   .replace(/[\\`*_{}\[\]()#+!|~]/g, c => '\\' + c)
   .replace(/:(?=\/\/)/g, '\\:').replace(/www(?=\.)/gi, www => www + '\\')
+
 
 export function exporter(widgets, hardware) {
   const find = (list, id) => hardware[list].find(entry => entry.id === id)
@@ -78,7 +84,11 @@ export function exporter(widgets, hardware) {
     return lines.join('\n') + '\n'
   }
 
-  const sharedConf = build => [
+  // `theirKeymap`: the keymap is the user's own, which may have a &studio_unlock key; the lock then stays on.
+  const studioConf = (build, theirKeymap) => !build.studio ? [] : ['CONFIG_ZMK_STUDIO=y',
+    ...(theirKeymap ? [] : ['# This keymap has no &studio_unlock key, so ZMK Studio runs unlocked.', 'CONFIG_ZMK_STUDIO_LOCKING=n'])]
+
+  const sharedConf = (build, theirKeymap = !generatedKeymaps.includes(build.keymap)) => [
     '# Shared by both halves',
     // Miryoku's mouse layer needs pointing support, which ZMK leaves off by default.
     ...(build.keymap === 'miryoku' ? ['CONFIG_ZMK_POINTING=y'] : []),
@@ -93,6 +103,8 @@ export function exporter(widgets, hardware) {
     'CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=n',
     'CONFIG_ZMK_PANIM=y',
     'CONFIG_ZMK_PANIM_LAYOUT=y',
+    // ZMK Studio's RPC runs on the central half only; the setting is harmless on the peripheral.
+    ...studioConf(build, theirKeymap),
   ].join('\n') + '\n'
 
   // Repository, revision and path were validated by the model (validRepo, validRevision,
@@ -157,9 +169,11 @@ export function exporter(widgets, hardware) {
   const shields = (doc, n) =>
     [shield(doc.build) + '_' + sideNames[n], ...(hardware.displays[displayName(doc.sides[n])]?.shields || [])].join(' ')
 
-  // Controller ids are stable design-file values; the board is ZMK's build target for them.
+  // Controller ids are stable design-file values; the board is ZMK's build target for them. ZMK's
+  // build-user-config.yml and build-local.sh read the snippet key of an entry.
   const buildYaml = doc => 'include:\n' + [0,1].map(n =>
-    '  - board: ' + find('controllers',doc.build.controller).board + '\n    shield: ' + shields(doc,n) + '\n').join('')
+    '  - board: ' + find('controllers',doc.build.controller).board + '\n    shield: ' + shields(doc,n) + '\n' +
+    (doc.build.studio && n === doc.central ? '    snippet: ' + studioSnippet + '\n' : '')).join('')
 
   // Read-only token: module and keymap code from other repositories runs in this build.
   const workflow = () => `name: Build ZMK firmware
@@ -246,6 +260,24 @@ Both halves are built with live mode: \`CONFIG_ZMK_PANIM_LIVE=y\` in their \`.co
 Live mode compiles every effect and costs up to about 30 KB of flash on each half. ZMK loads only one overlay from the \`config\` folder per half: if you add your own, move the contents of the generated overlay into it. Turn the option off in the designer's export dialog to build without live mode.
 `
 
+  // One sentence for both the README and the export dialog, so the two never disagree.
+  const unlocked = 'Without the lock, anyone who can reach the keyboard over USB, or over Bluetooth once paired, can change its keys.'
+  const lockText = build => generatedKeymaps.includes(build.keymap)
+    ? 'ZMK Studio normally stays locked until you press a `&studio_unlock` key. This keymap has none, so `CONFIG_ZMK_STUDIO_LOCKING=n` turns the lock off. ' + unlocked
+    : 'ZMK Studio starts locked: your keymap needs a `&studio_unlock` key to unlock it, or add `CONFIG_ZMK_STUDIO_LOCKING=n` to `config/' +
+      shield(build) + '.conf`. ' + unlocked
+
+  const studioReadme = doc => `
+## Change keys with ZMK Studio
+
+The ${sideNames[doc.central]} half is built with ZMK Studio: \`snippet: ${studioSnippet}\` in \`build.yaml\` and \`CONFIG_ZMK_STUDIO=y\` in \`config/${shield(doc.build)}.conf\`.
+
+1. Plug the ${sideNames[doc.central]} half into a computer with a USB cable.
+2. Open https://zmk.studio in Chrome or Edge and connect over USB.
+${doc.build.live ? '3. The keyboard shows two serial ports with the same name: one is ZMK Studio\'s, the other is Keebface live mode. If you pick the wrong one, nothing is harmed: connect again and pick the other one.\n' : ''}
+${lockText(doc.build)}
+`
+
   function readme(doc) {
     const {build} = doc
     return `# ${markdownText(doc.name)}
@@ -264,7 +296,7 @@ ZMK configuration generated by Keebface Studio.
 4. Put each half in bootloader mode (double-tap reset) and copy its \`.uf2\` file to the drive that appears.
 
 Reopen \`design.json\` in the designer to change the layout later.
-${build.live ? liveReadme(doc) : ''}${warnings(doc).length ? '\n## Check before building\n\n' + warnings(doc).map(w => '- ' + markdownText(w)).join('\n') + '\n' : ''}`
+${build.live ? liveReadme(doc) : ''}${build.studio ? studioReadme(doc) : ''}${warnings(doc).length ? '\n## Check before building\n\n' + warnings(doc).map(w => '- ' + markdownText(w)).join('\n') + '\n' : ''}`
   }
 
   /** Every file of the zmk-config folder, keyed by path, in the order the export dialog lists them. */
@@ -296,17 +328,21 @@ ${build.live ? liveReadme(doc) : ''}${warnings(doc).length ? '\n## Check before 
     const existing = {...doc, build:{...doc.build, keymap:'default'}}
     const out = files(existing), kb = shield(doc.build), {module, zmk} = hardware
     const piece = (path, note) => ({path, note, text:out[path]})
+    // Their keymap stays, so ZMK Studio keeps its lock, unlike with the stock keymap these pieces come from.
+    out['config/' + kb + '.conf'] = sharedConf(existing.build, true)
+    const studio = doc.build.studio ? ' ' + lockText({...doc.build, keymap:'own'}).replace(/`/g, '') : ''
     return {pieces:[
       {path:'config/west.yml', note:'Under remotes. Skip it when ' + module.owner + ' is already listed.', text:remoteYml(module.owner)},
       {path:'config/west.yml', note:'Under projects, replacing your zmk entry. ZMK must be at main: this module does not build on ' +
         'ZMK v0.3 or older. Keebface Studio tests against commit ' + zmk + '. Your .github/workflows/build.yml must use ' +
         'build-user-config.yml at the same revision.', text:baseProjects().map(projectYml).join('')},
-      piece('config/' + kb + '.conf', 'Both halves. Add these lines; create the file if you do not have it.'),
+      piece('config/' + kb + '.conf', 'Both halves. Add these lines; create the file if you do not have it.' + studio),
       piece('config/' + kb + '_left.conf', 'Left half only. Create the file if you do not have it.'),
       piece('config/' + kb + '_right.conf', 'Right half only. Create the file if you do not have it.'),
       ...Object.keys(out).filter(path => path.endsWith('.overlay')).map(path => piece(path, 'Live mode. ZMK loads only one overlay ' +
         'per half from the config folder: if you already have this file, add these lines to it.')),
-      piece('build.yaml', 'The board and shields of each half, display shields included. Compare them with your build.yaml.'),
+      piece('build.yaml', 'The board and shields of each half, display shields included' +
+        (doc.build.studio ? ', and the ZMK Studio snippet of the central half' : '') + '. Compare them with your build.yaml.'),
     ], warnings:warnings(existing)}
   }
 

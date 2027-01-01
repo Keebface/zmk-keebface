@@ -714,6 +714,9 @@ function exportDialog() {
       <h3>Live mode</h3>
       <label class="line">Live editing over USB (experimental)<input id="live" type="checkbox"></label>
       <p class="note">Adds live mode to both halves: plug in the central half, it passes the other half its design. About 30 KB of flash per half, used from Chrome or Edge.</p>
+      <h3>ZMK Studio</h3>
+      <label class="line">Change keys with ZMK Studio<input id="studio" type="checkbox"></label>
+      <p class="note">Adds ZMK Studio to the central half: change the keymap at zmk.studio in Chrome or Edge, without another build. About 25 KB of flash.</p>
     </div><div>
       <div class="stack" id="repo-view"><div class="line"><h3>Files</h3><button type="button" id="copy">${icon('copy')}Copy</button></div>
       <div class="files" id="files"></div>
@@ -779,6 +782,8 @@ function exportDialog() {
   $('keymap').onchange=()=>{keymap=$('keymap').value;apply()}
   $('live').checked=build().live
   $('live').onchange=()=>{change(()=>build().live=$('live').checked);preview()}
+  $('studio').checked=build().studio
+  $('studio').onchange=()=>{change(()=>build().studio=$('studio').checked);preview()}
   for (const id of Object.keys(inputs)) $(id).oninput=apply
   $('own-text').value=build().ownKeymap
   $('own-text').oninput=apply

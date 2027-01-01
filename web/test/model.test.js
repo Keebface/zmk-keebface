@@ -76,7 +76,7 @@ describe('initial', () => {
     const {build} = model().initial()
 
     assert.deepEqual(build, {keyboard:'corne', controller:'nice_nano_v2', keymap:'default', miryoku:fx.noMiryoku(),
-      fork:fx.noFork(), remote:fx.noRemote(), ownKeymap:'', live:false})
+      fork:fx.noFork(), remote:fx.noRemote(), ownKeymap:'', live:false, studio:false})
   })
 
   it('gives styled widgets their default style', () => {
@@ -297,6 +297,20 @@ describe('validate', () => {
 
   for (const live of ['yes', 1, null]) {
     it('rejects ' + JSON.stringify(live) + ' as the live option', () => invalid(fx.design({build:fx.build({live})})))
+  }
+
+  it('reads a build without the ZMK Studio option as ZMK Studio off', () => {
+    const {studio, ...build} = fx.build()
+
+    assert.equal(model().validate(fx.design({build})).build.studio, false)
+  })
+
+  it('keeps ZMK Studio on', () => {
+    assert.equal(model().validate(fx.design({build:fx.build({studio:true})})).build.studio, true)
+  })
+
+  for (const studio of ['yes', 1, null]) {
+    it('rejects ' + JSON.stringify(studio) + ' as the ZMK Studio option', () => invalid(fx.design({build:fx.build({studio})})))
   }
 
   it('rejects a missing build', () => invalid(fx.design({build:undefined})))
