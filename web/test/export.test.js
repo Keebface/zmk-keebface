@@ -593,17 +593,16 @@ describe('live mode', () => {
     assert.deepEqual(overlays(fx.design()), [])
   })
 
-  it('is enabled on a left central half only', () => {
-    assert.equal(left(live()).at(-1), 'CONFIG_ZMK_PANIM_LIVE=y')
-    assert.equal(right(live()).includes('CONFIG_ZMK_PANIM_LIVE=y'), false)
+  it('is enabled on both halves when the left half is central', () => {
+    assert.deepEqual([left(live()).at(-1), right(live()).at(-1)], ['CONFIG_ZMK_PANIM_LIVE=y', 'CONFIG_ZMK_PANIM_LIVE=y'])
   })
 
-  it('is enabled on a right central half only, after its central role', () => {
+  it('is enabled on both halves when the right half is central, after the central roles', () => {
     const doc = live({central:1})
 
     assert.deepEqual(right(doc).slice(-3),
       ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y', 'CONFIG_ZMK_KEYBOARD_NAME="Corne"', 'CONFIG_ZMK_PANIM_LIVE=y'])
-    assert.equal(left(doc).includes('CONFIG_ZMK_PANIM_LIVE=y'), false)
+    assert.deepEqual(left(doc).slice(-2), ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=n', 'CONFIG_ZMK_PANIM_LIVE=y'])
   })
 
   it('writes the USB serial overlay for a left central half only', () => {
@@ -625,22 +624,24 @@ describe('live mode', () => {
     assert.ok(lines(files(doc)['config/corne_left.conf']).includes('CONFIG_ZMK_PANIM_LIVE=y'))
   })
 
-  it('is explained in the README: central half, overlay file, browser and flash cost', () => {
+  it('is explained in the README: both halves, central overlay, relay, browser and flash cost', () => {
     const readme = files(live({central:1}))['README.md']
 
     assert.ok(readme.includes('\n## Live editing over USB (experimental)\n'))
-    assert.ok(readme.includes('The right half is the central half'))
-    assert.ok(readme.includes('`config/corne_right.overlay`'))
-    assert.ok(readme.includes('The other half is not live.'))
+    assert.ok(readme.includes('Both halves are built with live mode'))
+    assert.ok(readme.includes('The right half is the central half and also gets a USB serial port in `config/corne_right.overlay`'))
+    assert.ok(readme.includes('keeps the design of the left half and passes it on'))
+    assert.ok(readme.includes('so the left half never needs a cable'))
+    assert.ok(readme.includes('switch the left half on'))
     assert.ok(readme.includes('Chrome or Edge'))
-    assert.ok(readme.includes('roughly 32 KB of flash'))
+    assert.ok(readme.includes('about 30 KB of flash on each half'))
   })
 
-  it('names the left half and its overlay in the README when the left half is central', () => {
+  it('names the left half as central and the right half as relayed when the left half is central', () => {
     const readme = files(live())['README.md']
 
-    assert.ok(readme.includes('The left half is the central half'))
-    assert.ok(readme.includes('`config/corne_left.overlay`'))
+    assert.ok(readme.includes('The left half is the central half and also gets a USB serial port in `config/corne_left.overlay`'))
+    assert.ok(readme.includes('keeps the design of the right half'))
   })
 
   it('comes before the checklist in the README', () => {
