@@ -68,7 +68,7 @@ export function editorModel(widgets, effects, hardware) {
             element('layer',3,139), element('mods',35,140)]),
       side([element('saturn',2,27,64,126)])
     ], build:{keyboard:'corne', controller:'nice_nano_v2', keymap:'default', miryoku,
-      fork:{repo:'', revision:''}, remote:{repo:'', revision:'', path:''}, ownKeymap:'', live:false, studio:false}}
+      fork:{repo:'', revision:''}, remote:{repo:'', revision:'', path:''}, ownKeymap:'', live:true, studio:false}}
   }
 
   function validBuild(build, check) {

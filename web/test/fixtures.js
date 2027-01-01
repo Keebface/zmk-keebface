@@ -28,8 +28,8 @@ export const hardware = () => ({
     {id:'nice_nano', board:'nice_nano@1.0.0//zmk', name:'nice!nano v1'},
   ],
   displays: {
-    'nice!view': {shields:['nice_view_adapter','nice_view'], conf:['CONFIG_NICE_VIEW_WIDGET_STATUS=n']},
-    OLED: {shields:[], conf:[]},
+    'nice!view': {shields:['nice_view_adapter','nice_view']},
+    OLED: {shields:[]},
   },
 })
 

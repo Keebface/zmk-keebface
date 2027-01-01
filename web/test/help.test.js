@@ -1,6 +1,7 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {readFileSync} from 'node:fs'
+import {existsSync, readFileSync} from 'node:fs'
+import {keebfaceShield} from '../export.js'
 import {facts, helpSections, markup, renderHelp, renderRoutes, routes} from '../help.js'
 
 const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8')
@@ -34,6 +35,12 @@ describe('help sections', () => {
     const targets = [...rendered.matchAll(/data-help="([\w-]+)"/g)].map(m => m[1])
     assert.ok(targets.length > 0)
     for (const target of targets) assert.ok(ids.has(target), target)
+  })
+
+  it('explains the word shield with the keebface shield as the last word of a build', () => {
+    const entry = helpSections().find(s => s.id === 'glossary').items.find(i => i.id === 'shield')
+    assert.equal(entry.term, 'Shield')
+    assert.match(entry.text, /as the last word: `keebface`\.$/)
   })
 
   it('names ZMK Studio as a tool of its own, never as part of Keebface', () => {
@@ -88,10 +95,51 @@ describe('markup', () => {
   })
 })
 
+describe('facts', () => {
+  it('says ready-made firmware carries no ZMK Studio', () => {
+    assert.equal(facts.zmkStudio, false)
+    assert.doesNotMatch(routes()[0].keymap, /ZMK Studio/)
+  })
+
+  it('names the same shield as the exporter', () => {
+    assert.equal(facts.shield, keebfaceShield)
+  })
+})
+
+describe('keebface shield in the module', () => {
+  const dir = new URL('../../boards/shields/keebface/', import.meta.url)
+  const read = name => readFileSync(new URL(name, dir), 'utf8')
+
+  it('has the Kconfig.shield, .conf and .overlay files of a ZMK shield', () => {
+    for (const name of ['Kconfig.shield', 'keebface.conf', 'keebface.overlay']) assert.ok(existsSync(new URL(name, dir)), name)
+  })
+
+  it('is named by the same word in Kconfig.shield as in the exporter', () => {
+    assert.match(read('Kconfig.shield'), new RegExp('^config SHIELD_' + keebfaceShield.toUpperCase() +
+      '\\n\\s+def_bool \\$\\(shields_list_contains,' + keebfaceShield + '\\)', 'm'))
+  })
+
+  it('turns on every setting the exporter no longer writes but the firmware needs', () => {
+    const conf = read('keebface.conf').split('\n').map(line => line.trim())
+    for (const line of ['CONFIG_ZMK_DISPLAY=y', 'CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y',
+      'CONFIG_ZMK_DISPLAY_WORK_QUEUE_DEDICATED=y', 'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_STACK_SIZE=4096',
+      'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7', 'CONFIG_LV_Z_MEM_POOL_SIZE=8192', 'CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=n',
+      'CONFIG_NICE_VIEW_WIDGET_STATUS=n', 'CONFIG_ZMK_PANIM=y', 'CONFIG_ZMK_PANIM_LAYOUT=y', 'CONFIG_ZMK_PANIM_LIVE=y']) {
+      assert.ok(conf.includes(line), line)
+    }
+  })
+
+  it('gives live mode its USB serial port in the overlay', () => {
+    const overlay = read('keebface.overlay')
+    assert.match(overlay, /panim,live-uart = &panim_live_uart;/)
+    assert.match(overlay, /&zephyr_udc0 \{\s+panim_live_uart: panim_live_uart \{\s+compatible = "zephyr,cdc-acm-uart";/)
+  })
+})
+
 describe('routes', () => {
-  it('lists the four ways in the chooser order, each with the same facts', () => {
+  it('lists the three ways in the chooser order, each with the same facts', () => {
     const list = routes()
-    assert.deepEqual(list.map(r => r.id), ['ready', 'github', 'fork', 'local'])
+    assert.deepEqual(list.map(r => r.id), ['ready', 'add', 'new'])
     for (const r of list) {
       for (const k of ['name', 'what', 'who', 'needs', 'time', 'keymap']) assert.ok(r[k]?.trim(), r.id + ' ' + k)
       assert.ok(r.actions.length >= 1, r.id)
@@ -112,7 +160,12 @@ describe('routes', () => {
   })
 
   it('offers the export modes the chooser opens', () => {
-    assert.deepEqual(routes().flatMap(r => r.actions.map(a => a.id)), ['ready', 'repo', 'add', 'fork', 'local'])
+    assert.deepEqual(routes().flatMap(r => r.actions.map(a => a.id)), ['ready', 'add', 'fork', 'repo', 'local'])
+  })
+
+  it('names the shield from the facts in the route that adds Keebface to a build', () => {
+    const add = routes({...facts, shield:'other_word'})[1]
+    assert.match(add.what, /the word `other_word` after your display \[shields\]\(#glossary-shield\)/)
   })
 
   it('claims ZMK Studio only while the fact says so', () => {
@@ -121,17 +174,17 @@ describe('routes', () => {
   })
 
   it('takes the first local build time and the script name from the facts', () => {
-    const local = routes({...facts, localFirstBuild:'about 7 minutes', localScript:'go.sh'})[3]
-    assert.match(local.time, /about 7 minutes/)
-    assert.match(local.what, /go\.sh/)
+    const fresh = routes({...facts, localFirstBuild:'about 7 minutes', localScript:'go.sh'})[2]
+    assert.match(fresh.time, /On your computer the first build takes about 7 minutes;/)
+    assert.match(fresh.what, /the script `go\.sh` in it builds on your computer/)
   })
 })
 
 describe('renderRoutes', () => {
   it('draws one card per route with its buttons, in order', () => {
     const out = renderRoutes()
-    assert.equal(out.match(/<section class="route/g).length, 4)
-    assert.deepEqual([...out.matchAll(/data-route="(\w+)"/g)].map(m => m[1]), ['ready', 'repo', 'add', 'fork', 'local'])
+    assert.equal(out.match(/<section class="route/g).length, 3)
+    assert.deepEqual([...out.matchAll(/data-route="(\w+)"/g)].map(m => m[1]), ['ready', 'add', 'fork', 'repo', 'local'])
     assert.equal(out.match(/class="primary"/g).length, 1)
   })
 
@@ -143,7 +196,7 @@ describe('renderRoutes', () => {
   it('marks the keymap trade-off of each card', () => {
     const out = renderRoutes()
     assert.equal(out.match(/fact replaces/g).length, 1)
-    assert.equal(out.match(/fact keeps/g).length, 3)
+    assert.equal(out.match(/fact keeps/g).length, 2)
   })
 
   it('draws the icon it is given in each button', () => {

@@ -16,14 +16,8 @@ const sideNames = ['left','right']
 // ZMK's own headers. Anything else comes from a file or module that the exported folder lacks.
 const zmkInclude = /^(behaviors\.dtsi|dt-bindings\/.+|input\/processors\.dtsi)$/
 
-// The USB serial port of live mode, as in the module's README.
-const liveOverlay = `/ { chosen { panim,live-uart = &panim_live_uart; }; };
-&zephyr_udc0 {
-    panim_live_uart: panim_live_uart {
-        compatible = "zephyr,cdc-acm-uart";
-    };
-};
-`
+/** The module's own shield. Last in a build's shield list, it turns on everything Keebface needs. */
+export const keebfaceShield = 'keebface'
 
 /** ZMK's snippet that gives ZMK Studio a USB serial port on the central half. */
 export const studioSnippet = 'studio-rpc-usb-uart'
@@ -212,38 +206,30 @@ export function exporter(widgets, hardware) {
         lines.push(name + '_STYLE_' + item.style.toUpperCase() + '=y')
       }
     }
-    lines.push(...(hardware.displays[displayName(side)]?.conf || []))
-    // ZMK makes the left half central unless told otherwise. Shields set the
-    // Bluetooth/USB name on the left half only, so a right central needs it too.
-    if (doc.central === 1) lines.push('CONFIG_ZMK_SPLIT_ROLE_CENTRAL=' + (n === 1 ? 'y' : 'n'))
-    if (doc.central === 1 && n === 1) lines.push('CONFIG_ZMK_KEYBOARD_NAME="' + find('keyboards',doc.build.keyboard).name + '"')
-    // Both halves are live: the central takes designs over USB and passes the peripheral's on.
-    if (doc.build.live) lines.push('CONFIG_ZMK_PANIM_LIVE=y')
+    lines.push(...roleLines(doc, n))
     return lines.join('\n') + '\n'
   }
+
+  // ZMK makes the left half central unless told otherwise. Shields set the
+  // Bluetooth/USB name on the left half only, so a right central needs it too.
+  const roleLines = (doc, n) => doc.central !== 1 ? [] : ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=' + (n === 1 ? 'y' : 'n'),
+    ...(n === 1 ? ['CONFIG_ZMK_KEYBOARD_NAME="' + find('keyboards',doc.build.keyboard).name + '"'] : [])]
 
   // `theirKeymap`: the keymap is the user's own, which may have a &studio_unlock key; the lock then stays on.
   const studioConf = (build, theirKeymap) => !build.studio ? [] : ['CONFIG_ZMK_STUDIO=y',
     ...(theirKeymap ? [] : ['# This keymap has no &studio_unlock key, so ZMK Studio runs unlocked.', 'CONFIG_ZMK_STUDIO_LOCKING=n'])]
 
-  const sharedConf = (build, theirKeymap = !generatedKeymaps.includes(build.keymap)) => [
-    '# Shared by both halves',
+  // Keebface's own settings come from the keebface shield; only what differs from it is written here.
+  const sharedSettings = (build, theirKeymap = !generatedKeymaps.includes(build.keymap)) => [
     // Miryoku's mouse layer needs pointing support, which ZMK leaves off by default.
     ...(build.keymap === 'miryoku' ? ['CONFIG_ZMK_POINTING=y'] : []),
-    'CONFIG_ZMK_DISPLAY=y',
-    'CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y',
-    'CONFIG_ZMK_DISPLAY_WORK_QUEUE_DEDICATED=y',
-    'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_STACK_SIZE=4096',
-    // Below ZMK's Bluetooth and split threads (priority 5), so a heavy frame never delays a keystroke.
-    'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7',
-    'CONFIG_LV_Z_MEM_POOL_SIZE=8192',
-    // The module puts the display to sleep itself, later than ZMK would switch an OLED off.
-    'CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=n',
-    'CONFIG_ZMK_PANIM=y',
-    'CONFIG_ZMK_PANIM_LAYOUT=y',
+    // The design is then part of the build: the settings of each half.
+    ...(build.live ? [] : ['# Without live mode. The USB serial port of the keebface shield stays, unused.', 'CONFIG_ZMK_PANIM_LIVE=n']),
     // ZMK Studio's RPC runs on the central half only; the setting is harmless on the peripheral.
     ...studioConf(build, theirKeymap),
-  ].join('\n') + '\n'
+  ]
+  const sharedConf = (build, theirKeymap) => ['# Shared by both halves. The ' + keebfaceShield +
+    ' shield in build.yaml turns Keebface itself on.', ...sharedSettings(build, theirKeymap)].join('\n') + '\n'
 
   // Repository, revision and path were validated by the model (validRepo, validRevision,
   // validKeymapPath): they hold no quotes, spaces, backslashes or newlines, so plain quotes suffice.
@@ -259,9 +245,6 @@ export function exporter(widgets, hardware) {
 
   /** The ZMK shield of the keyboard; several keyboards can share one (Corne 5 and Corne 6). */
   const shield = build => find('keyboards',build.keyboard).shield || build.keyboard
-
-  /** The devicetree overlay ZMK loads from the config folder for the central half. */
-  const overlayPath = doc => 'config/' + shield(doc.build) + '_' + sideNames[doc.central] + '.overlay'
 
   function miryokuKeymap(build) {
     const defines = Object.keys(miryokuOptions).filter(k => build.miryoku[k])
@@ -305,7 +288,7 @@ export function exporter(widgets, hardware) {
   }
 
   const shields = (doc, n) =>
-    [shield(doc.build) + '_' + sideNames[n], ...(hardware.displays[displayName(doc.sides[n])]?.shields || [])].join(' ')
+    [shield(doc.build) + '_' + sideNames[n], ...(hardware.displays[displayName(doc.sides[n])]?.shields || []), keebfaceShield].join(' ')
 
   // Controller ids are stable design-file values; the board is ZMK's build target for them. ZMK's
   // build-user-config.yml and build-local.sh read the snippet key of an entry.
@@ -389,13 +372,13 @@ jobs:
   const liveReadme = doc => `
 ## Live editing over USB (experimental)
 
-Both halves are built with live mode: \`CONFIG_ZMK_PANIM_LIVE=y\` in their \`.conf\` files. The ${sideNames[doc.central]} half is the central half and also gets a USB serial port in \`${overlayPath(doc)}\`. It keeps the design of the ${sideNames[1 - doc.central]} half and passes it on over the wireless link between the halves, so the ${sideNames[1 - doc.central]} half never needs a cable.
+Both halves are built with live mode, which the \`${keebfaceShield}\` shield in \`build.yaml\` turns on. The ${sideNames[doc.central]} half is the central half and also gets a USB serial port from that shield. It keeps the design of the ${sideNames[1 - doc.central]} half and passes it on over the wireless link between the halves, so the ${sideNames[1 - doc.central]} half never needs a cable.
 
 1. Plug the ${sideNames[doc.central]} half into a computer with a USB cable, and switch the ${sideNames[1 - doc.central]} half on.
 2. Open the designer in Chrome or Edge and press Connect keyboard. Other browsers lack Web Serial.
 3. Edit the design: both displays show it as you go. Save to keyboard stores both designs in flash.
 
-Live mode compiles every effect and costs up to about 30 KB of flash on each half. ZMK loads only one overlay from the \`config\` folder per half: if you add your own, move the contents of the generated overlay into it. Turn the option off in the designer's export dialog to build without live mode.
+Live mode compiles every effect and costs up to about 30 KB of flash on each half. The settings in \`config/${shield(doc.build)}_left.conf\` and \`_right.conf\` are the design the keyboard shows until you store one. Turn the option off in the designer's export dialog to build without live mode.
 `
 
   // One sentence for both the README and the export dialog, so the two never disagree.
@@ -464,7 +447,6 @@ ${localReadme(doc)}${build.live ? liveReadme(doc) : ''}${build.studio ? studioRe
       ['config/' + kb + '_right.conf']: halfConf(doc,1),
       ['config/' + kb + '.conf']: sharedConf(doc.build),
       ...(keymap && {['config/' + kb + '.keymap']: keymap}),
-      ...(doc.build.live && {[overlayPath(doc)]: liveOverlay}),
       'build.yaml': buildYaml(doc),
       'config/west.yml': westYml(doc.build),
       '.github/workflows/build.yml': workflow(),
@@ -476,30 +458,33 @@ ${localReadme(doc)}${build.live ? liveReadme(doc) : ''}${build.studio ? studioRe
     }
   }
 
+  // Said in both "add to" modes: with live mode the design is no part of the build.
+  const designPiece = {path:'The design', note:'Not part of this build. After flashing, press Connect keyboard and then ' +
+    'Save to keyboard: the keyboard stores the design of both halves.', text:''}
+
   /**
    * What to add to a zmk-config the user already has, instead of a whole folder: the module in
-   * west.yml, then the files of the full export that carry the design. Their own keymap stays, so
-   * the pieces are those of the stock keymap. Overlays are taken from files() as it writes them.
+   * west.yml and the word keebface in build.yaml. Their own keymap stays, so ZMK Studio keeps its
+   * lock. Without live mode the design is part of the build, as the settings of each half.
    */
   function additions(doc) {
     const existing = {...doc, build:{...doc.build, keymap:'default'}}
     const out = files(existing), kb = shield(doc.build), {module, zmk} = hardware
     const piece = (path, note) => ({path, note, text:out[path]})
-    // Their keymap stays, so ZMK Studio keeps its lock, unlike with the stock keymap these pieces come from.
-    out['config/' + kb + '.conf'] = sharedConf(existing.build, true)
+    const shared = sharedSettings(existing.build, true)
     const studio = doc.build.studio ? ' ' + lockText({...doc.build, keymap:'own'}).replace(/`/g, '') : ''
     return {pieces:[
       {path:'config/west.yml', note:'Under remotes. Skip it when ' + module.owner + ' is already listed.', text:remoteYml(module.owner)},
       {path:'config/west.yml', note:'Under projects, replacing your zmk entry. ZMK must be at main: this module does not build on ' +
         'ZMK v0.3 or older. Keebface Studio tests against commit ' + zmk + '. Your .github/workflows/build.yml must use ' +
         'build-user-config.yml at the same revision.', text:baseProjects().map(projectYml).join('')},
-      piece('config/' + kb + '.conf', 'Both halves. Add these lines; create the file if you do not have it.' + studio),
-      piece('config/' + kb + '_left.conf', 'Left half only. Create the file if you do not have it.'),
-      piece('config/' + kb + '_right.conf', 'Right half only. Create the file if you do not have it.'),
-      ...Object.keys(out).filter(path => path.endsWith('.overlay')).map(path => piece(path, 'Live mode. ZMK loads only one overlay ' +
-        'per half from the config folder: if you already have this file, add these lines to it.')),
-      piece('build.yaml', 'The board and shields of each half, display shields included' +
-        (doc.build.studio ? ', and the ZMK Studio snippet of the central half' : '') + '. Compare them with your build.yaml.'),
+      piece('build.yaml', 'Add the word ' + keebfaceShield + ' at the end of the shield line of each half, after the display shields' +
+        (doc.build.studio ? ', and the ZMK Studio snippet to the central half' : '') + '. That word turns on everything Keebface needs. ' +
+        'These are the lines for your hardware: compare them with your build.yaml.'),
+      ...(shared.length ? [{path:'config/' + kb + '.conf', note:'Both halves. Add these lines; create the file if you do not have it.' + studio,
+        text:shared.join('\n') + '\n'}] : []),
+      ...(doc.build.live ? [designPiece] : [0,1].map(n => piece('config/' + kb + '_' + sideNames[n] + '.conf', 'The design of the ' +
+        sideNames[n] + ' half. Add these lines; create the file if you do not have it.'))),
     ], warnings:warnings(existing)}
   }
 
@@ -514,14 +499,16 @@ ${localReadme(doc)}${build.live ? liveReadme(doc) : ''}${build.studio ? studioRe
   }
 
   /**
-   * The settings of half `n` as the `kconfig` input of Miryoku's main.yml: one JSON string in a folded YAML
-   * block. Folding joins the lines with spaces; JSON turns \n into a newline and \\\" into \"; sh's echo
-   * then writes ". Comment lines are left out. Lines as in halfConf().
+   * The settings of half `n` as the `kconfig` input of Miryoku's main.yml, or '' when it needs none: one JSON
+   * string in a folded YAML block. Folding joins the lines with spaces; JSON turns \n into a newline and
+   * \\\" into \"; sh's echo then writes ". With live mode the design reaches the keyboard over USB, which leaves
+   * the settings of a right central half. Without it: the settings for both halves, then those of halfConf().
    */
   function kconfigBlock(doc, n) {
-    const settings = halfConf(doc, n).trimEnd().split('\n').filter(line => !line.startsWith('#'))
-      .map(line => checked(line, kconfigLine).replace(/"/g, '\\\\\\"'))
-    return '      kconfig: >-\n' + settings.map((line, i) => '        ' + (i ? '\\n' : '["') + line).join('\n') + '"]\n'
+    const lines = doc.build.live ? roleLines(doc, n)
+      : [...sharedSettings(doc.build), ...halfConf(doc, n).trimEnd().split('\n')].filter(line => !line.startsWith('#'))
+    const settings = lines.map(line => checked(line, kconfigLine).replace(/"/g, '\\\\\\"'))
+    return settings.length ? '      kconfig: >-\n' + settings.map((line, i) => '        ' + (i ? '\\n' : '["') + line).join('\n') + '"]\n' : ''
   }
 
   /**
@@ -533,12 +520,17 @@ ${localReadme(doc)}${build.live ? liveReadme(doc) : ''}${build.studio ? studioRe
     return checked(owner + '/' + name + '/' + (fullCommit(revision) ? 'main' : revision), forkId)
   }
 
+  const forkSettings = build => build.live
+    ? '# The design is not part of the build: send it from Keebface Studio with Connect keyboard and Save to keyboard.'
+    : `# The design of each half is in its kconfig input: one JSON string, so every setting after the first starts
+# with \\n. To change the design, replace the kconfig blocks with new ones from Keebface Studio.`
+
   // Read-only token: the fork's own workflow checks the fork out and uploads artifacts, which needs no more.
   // Miryoku's MIRYOKU_DEBUG secret is not passed on: the build needs no secret.
   const forkWorkflow = doc => `# Keebface firmware for the ${find('keyboards',doc.build.keyboard).name}, from Keebface Studio.
-# Builds each half with Miryoku's own main.yml, ZMK main and the Keebface module. The settings of each
-# half are in its kconfig input: one JSON string, so every setting after the first starts with \\n.
-# To change the design, replace the kconfig blocks with new ones from Keebface Studio.
+# Builds each half with Miryoku's own main.yml, ZMK main and the Keebface module. The word ${keebfaceShield}
+# at the end of each shield list turns on everything Keebface needs.
+${forkSettings(doc.build)}
 name: Build Keebface firmware
 on: workflow_dispatch
 
@@ -563,21 +555,19 @@ ${kconfigBlock(doc, n)}`).join('')
   function miryokuFork(doc) {
     const fork = {...doc, build:{...doc.build, keymap:'miryoku', studio:false}}
     const kb = shield(doc.build), workflowPath = '.github/workflows/build-keebface.yml', moduleRef = forkModule()
-    const central = sideNames[doc.central]
     return {pieces:[
       {path:workflowPath, note:'New file in your fork. It builds both halves with Miryoku\'s own main.yml and the Keebface module ' +
         moduleRef + (fullCommit(hardware.module.revision) ? ', at the head of its main branch: Miryoku\'s workflow cannot take the commit ' +
         hardware.module.revision + ' that this Studio was built from' : '') + '. Run it from the Actions tab: Build Keebface firmware, Run workflow. ' +
-        'Each half becomes an artifact with its .uf2 file.', text:forkWorkflow(fork)},
+        'Each half becomes an artifact with its .uf2 file. In a workflow of your own, the same two things do it: the module in modules, ' +
+        'and the word ' + keebfaceShield + ' at the end of each shield list.', text:forkWorkflow(fork)},
       {path:'.github/workflows/main.yml', note:'One required change in Miryoku\'s workflow. Find the line run_name=`echo $run_name | tr \' \' \'-\'` ' +
         'in the main step, near "echo \\"run_name=$run_name\\"", and replace it with this line, keeping its indentation. Board ids on ZMK main ' +
         'contain /, which artifact names do not allow.', text:"run_name=`echo $run_name | tr ' /' '--'`\n"},
-      {path:'config/' + kb + '.conf', note:'Both halves. Add these lines at the end of the file, or create it. CONFIG_ZMK_POINTING=y is ' +
-        'needed for Miryoku\'s mouse layer: leave that line out if the file has it already.', text:sharedConf(fork.build)},
-      ...[0,1].map(n => ({path:workflowPath, note:'The ' + sideNames[n] + ' half\'s settings, already in the file above as the kconfig ' +
-        'of the ' + sideNames[n] + ' job. After a change of the design, replace that block with this one.', text:kconfigBlock(fork, n)})),
-      ...(doc.build.live ? [{path:overlayPath(doc), note:'Live mode, ' + central + ' half. ZMK loads only one overlay per half from ' +
-        'the config folder: if you already have this file, add these lines to it.', text:liveOverlay}] : []),
+      ...(doc.build.live ? [{path:'config/' + kb + '.conf', note:'Both halves, for Miryoku\'s mouse layer. Add the line at the end of the ' +
+        'file, or create it; leave it out if the file has it already.', text:'CONFIG_ZMK_POINTING=y\n'}, designPiece]
+        : [0,1].map(n => ({path:workflowPath, note:'The ' + sideNames[n] + ' half\'s settings, already in the file above as the kconfig ' +
+          'of the ' + sideNames[n] + ' job. After a change of the design, replace that block with this one.', text:kconfigBlock(fork, n)}))),
       ...(doc.build.studio ? [{path:'ZMK Studio', note:'Not available through this route: Miryoku\'s workflow has no input for the ' +
         'ZMK Studio snippet, so these pieces leave ZMK Studio out. Use New repository or Add to my zmk-config for ZMK Studio.', text:''}] : []),
     ], warnings:warnings({...doc, build:{...doc.build, keymap:'default'}})}

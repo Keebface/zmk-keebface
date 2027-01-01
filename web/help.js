@@ -10,8 +10,10 @@ export const facts = {
   // Measured once: a Corne with nice!view, about 9 minutes on an Apple M3 with the container already present.
   localFirstBuild:'about 10 minutes',
   localScript:'build-local.sh',
-  // Switch off when the ready-made firmware does not carry ZMK Studio support.
-  zmkStudio:true,
+  // Off: the stock keymaps have no unlock key, so ready-made firmware could carry ZMK Studio only unlocked.
+  zmkStudio:false,
+  // The module's shield, as in boards/shields.
+  shield:'keebface',
   readyKeyboards:'Corne (5 or 6 columns) or Lily58 with nice!nano v2, with nice!view or 128 × 32 OLED displays',
 }
 
@@ -28,27 +30,20 @@ export function routes(f = facts) {
         : 'To keep your own keymap, use one of the other ways.'),
       replaces:true,
       actions:[{id:'ready', label:'Use ready-made firmware', primary:true}]},
-    {id:'github', name:'Build on GitHub',
-      what:'Keebface Studio makes a folder. You put it in a GitHub repository, GitHub builds the firmware, and you download it.',
-      who:'Your own keymap, or any keyboard ZMK supports.',
-      needs:'A free GitHub account.',
-      time:'About 15 minutes the first time. Each build takes a few minutes.',
+    {id:'add', name:'Add Keebface to my build',
+      what:'You already build ZMK firmware. Keebface is two additions to that build: the module, and the word `'+f.shield+'` after your display [shields](#glossary-shield). Keebface Studio shows the lines.',
+      who:'Anyone with a zmk-config repository or a fork of `miryoku_zmk`.',
+      needs:'The build you already have.',
+      time:'A few minutes to add the lines. Then you build and flash as usual.',
+      keymap:'Kept: nothing in your keymap changes.',
+      actions:[{id:'add', label:'My zmk-config'}, {id:'fork', label:'My Miryoku fork'}]},
+    {id:'new', name:'Start a new build',
+      what:'Keebface Studio makes a complete folder. GitHub builds the firmware from it, or the script `'+f.localScript+'` in it builds on your computer.',
+      who:'No build of your own yet, and your keyboard is not in the ready-made list or you want your own keymap.',
+      needs:'A free GitHub account. Or, on your computer: Docker or a ZMK build environment, and up to 6 GB of free disk space.',
+      time:'About 15 minutes the first time on GitHub. On your computer the first build takes '+f.localFirstBuild+'; later builds take seconds to a few minutes.',
       keymap:'Kept: use your own keymap file, or choose the stock keymap or Miryoku.',
-      actions:[{id:'repo', label:'New repository'}, {id:'add', label:'Add to my zmk-config'}]},
-    {id:'fork', name:'Add to my Miryoku fork',
-      what:'Keebface Studio lists the few files and lines to add to your fork of `miryoku_zmk`.',
-      who:'People who build Miryoku from their own fork.',
-      needs:'A GitHub account and your fork of `miryoku_zmk`.',
-      time:'A few minutes to add the lines. Then your fork builds as usual.',
-      keymap:'Kept: your Miryoku configuration stays as it is.',
-      actions:[{id:'fork', label:'Add to my fork'}]},
-    {id:'local', name:'Build on my computer',
-      what:'The same folder as Build on GitHub, with a script, `'+f.localScript+'`, that builds it on your computer.',
-      who:'People who want to build without GitHub.',
-      needs:'Docker, or a ZMK build environment you already have, and up to 6 GB of free disk space.',
-      time:'The first build downloads ZMK and takes '+f.localFirstBuild+'. Later builds take seconds to a few minutes.',
-      keymap:'Kept: the same choice as Build on GitHub.',
-      actions:[{id:'local', label:'Get the folder'}]},
+      actions:[{id:'repo', label:'Build on GitHub'}, {id:'local', label:'Build on my computer'}]},
   ]
 }
 
@@ -69,7 +64,7 @@ export function helpSections(f = facts) {
       {id:'save', button:'save', term:'Save design',
         text:'Downloads the design as a file to your computer. Nothing is uploaded. This browser also keeps your last design by itself.'},
       {id:'firmware', button:'firmware', term:'Get firmware',
-        text:'Shows the ways to get Keebface firmware onto the keyboard, side by side: ready-made files, a build on GitHub, your Miryoku fork, or a build on your computer.'},
+        text:'Shows the ways to get Keebface firmware onto the keyboard, side by side: ready-made files, adding Keebface to a build you already have, or starting a new build on GitHub or on your computer.'},
     ]},
     {id:'glossary', title:'Words used here', items:[
       {id:'firmware', term:'Firmware', text:'The program that runs on the keyboard. It reads the keys and draws the displays.'},
@@ -79,6 +74,7 @@ export function helpSections(f = facts) {
       {id:'half', term:'Half and central half', text:'Each half of a split keyboard has its own controller. The central half, usually the left one, talks to your computer. The other half, the peripheral, talks to the central half.'},
       {id:'keymap', term:'Keymap', text:'Which key types what, on which layer. It is part of the firmware.'},
       {id:'zmk', term:'ZMK', text:'The open-source keyboard firmware that Keebface adds to. Keebface is not part of the ZMK project.'},
+      {id:'shield', term:'Shield', text:'ZMK\'s word for a part that is added to a build: the keyboard, a display. A build lists them by name, for example `corne_left nice_view_adapter nice_view`. Keebface is added the same way, as the last word: `'+f.shield+'`.'},
       {id:'zmk-studio', term:'ZMK Studio', text:'The ZMK project\'s own tool to change keys on a running keyboard, at [zmk.studio](https://zmk.studio). It is a separate tool, not part of Keebface, and it works only with firmware that includes it.'},
       {id:'live', term:'Live mode', text:'A part of Keebface firmware that lets this page send the design over USB, so that you see changes on the keyboard without a new flash.'},
     ]},

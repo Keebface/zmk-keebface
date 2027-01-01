@@ -72,11 +72,15 @@ describe('initial', () => {
     assert.deepEqual(model().validate(doc), doc)
   })
 
-  it('defaults the build to a Corne with nice!nano v2, stock keymap, default Miryoku options and no pasted keymap', () => {
+  it('defaults the build to a Corne with nice!nano v2, stock keymap, default Miryoku options, no pasted keymap, live mode on and no ZMK Studio', () => {
     const {build} = model().initial()
 
     assert.deepEqual(build, {keyboard:'corne', controller:'nice_nano_v2', keymap:'default', miryoku:fx.noMiryoku(),
-      fork:fx.noFork(), remote:fx.noRemote(), ownKeymap:'', live:false, studio:false})
+      fork:fx.noFork(), remote:fx.noRemote(), ownKeymap:'', live:true, studio:false})
+  })
+
+  it('starts a new design with live mode on, as the keebface shield turns it on', () => {
+    assert.equal(model().initial().build.live, true)
   })
 
   it('gives styled widgets their default style', () => {

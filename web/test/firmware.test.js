@@ -1,7 +1,7 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {checkArtifact, expand, halfName, manifest, outputs, pinModule, prebuilt, resetName, zephyrCommit} from '../../scripts/firmware.mjs'
+import {checkArtifact, expand, halfName, manifest, outputs, pinModule, prebuilt, prebuiltStudio, resetName, zephyrCommit} from '../../scripts/firmware.mjs'
 import {exporter} from '../export.js'
 import * as fx from './fixtures.js'
 
@@ -58,7 +58,7 @@ describe('variant expansion', () => {
   }
 
   it('rejects a display without a preset size', () => {
-    const hardware = {...fx.hardware(), displays:{...fx.hardware().displays, Epaper:{shields:[], conf:[]}}}
+    const hardware = {...fx.hardware(), displays:{...fx.hardware().displays, Epaper:{shields:[]}}}
 
     assert.throws(() => expand([group({displays:['Epaper']})], hardware), /Unknown displays.*Epaper/)
   })
@@ -125,10 +125,13 @@ describe('variant config folders', () => {
     }
   })
 
-  it('turn live mode on in the central half', () => {
+  it('leave live mode on, as the keebface shield sets it, by writing no live-mode setting', () => {
     const v = variant()
+    const out = configs([v])
 
-    assert.match(configs([v])[v.id + '/config/corne_left.conf'], /^CONFIG_ZMK_PANIM_LIVE=y$/m)
+    for (const path of ['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf']) {
+      assert.doesNotMatch(out[v.id + '/' + path], /PANIM_LIVE/, path)
+    }
   })
 
   it('list a build per half with board, shields and snippet from build.yaml, tab-separated', () => {
@@ -137,18 +140,19 @@ describe('variant config folders', () => {
     const lines = configs([v])[v.id + '/targets.tsv'].split('\n')
 
     assert.deepEqual(lines.slice(0, 2), [
-      'corne-nice_nano-nice_view-default-left\tnice_nano@1.0.0//zmk\tcorne_left nice_view_adapter nice_view\tstudio-rpc-usb-uart',
-      'corne-nice_nano-nice_view-default-right\tnice_nano@1.0.0//zmk\tcorne_right nice_view_adapter nice_view\t'])
+      'corne-nice_nano-nice_view-default-left\tnice_nano@1.0.0//zmk\tcorne_left nice_view_adapter nice_view keebface\t',
+      'corne-nice_nano-nice_view-default-right\tnice_nano@1.0.0//zmk\tcorne_right nice_view_adapter nice_view keebface\t'])
   })
 
-  it('turn ZMK Studio on, with its snippet on the central half only', () => {
-    const v = variant()
+  it('leave ZMK Studio out: no snippet, no ZMK Studio settings, and the variant design has it off', () => {
+    const v = variant({keymaps:['miryoku']})
 
     const out = configs([v])
 
-    assert.match(out[v.id + '/config/corne.conf'], /^CONFIG_ZMK_STUDIO=y$/m)
-    assert.match(out[v.id + '/build.yaml'], /corne_left nice_view_adapter nice_view\n    snippet: studio-rpc-usb-uart\n/)
-    assert.equal(out[v.id + '/build.yaml'].match(/snippet/g).length, 1)
+    assert.equal(design(v).build.studio, false)
+    assert.equal(prebuiltStudio, false)
+    assert.doesNotMatch(out[v.id + '/config/corne.conf'], /ZMK_STUDIO/)
+    assert.doesNotMatch(out[v.id + '/build.yaml'], /snippet/)
   })
 
   it('list no display shields for the OLED, which the keyboard shield already has', () => {
@@ -156,7 +160,7 @@ describe('variant config folders', () => {
 
     const lines = configs([v])[v.id + '/targets.tsv'].trimEnd().split('\n')
 
-    assert.equal(lines[0], 'corne-nice_nano_v2-oled-default-left\tnice_nano//zmk\tcorne_left\tstudio-rpc-usb-uart')
+    assert.equal(lines[0], 'corne-nice_nano_v2-oled-default-left\tnice_nano//zmk\tcorne_left keebface\t')
   })
 
   it('build settings_reset once per controller, with its first variant', () => {
@@ -287,7 +291,7 @@ describe('firmware manifest', () => {
 
     const left = 'corne-nice_nano_v2-oled-default-left.uf2', right = 'corne-nice_nano_v2-oled-default-right.uf2'
     assert.deepEqual(index.variants, [{id:'corne-nice_nano_v2-oled-default', keyboard:'corne',
-      controller:'nice_nano_v2', display:'OLED', keymap:'default', studio:true, halves:{
+      controller:'nice_nano_v2', display:'OLED', keymap:'default', studio:false, halves:{
         left:{path:left, size:left.length, sha256:'ab'.repeat(32)},
         right:{path:right, size:right.length, sha256:'ab'.repeat(32)}}}])
   })

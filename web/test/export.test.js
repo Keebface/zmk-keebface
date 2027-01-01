@@ -1,7 +1,7 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {buildImage, buildLocal, exporter, nativeSetup, forkOverrides, keymaps, markdownText, studioSnippet} from '../export.js'
+import {buildImage, buildLocal, exporter, nativeSetup, forkOverrides, keebfaceShield, keymaps, markdownText, studioSnippet} from '../export.js'
 import {editorModel} from '../model.js'
 import * as fx from './fixtures.js'
 
@@ -134,14 +134,10 @@ describe('half .conf files', () => {
     assert.equal(right(doc).some(l => l.includes('needs data')), false)
   })
 
-  it('include the nice!view setting for a 68x160 display', () => {
-    assert.ok(left(fx.design()).includes('CONFIG_NICE_VIEW_WIDGET_STATUS=n'))
-  })
+  it('leave the nice!view setting to the keebface shield, for every display', () => {
+    const docs = [fx.design(), fx.design({sides:[oled([]), oled([])]})]
 
-  it('leave out the nice!view setting for an OLED', () => {
-    const doc = fx.design({sides:[oled([]), oled([])]})
-
-    assert.equal(left(doc).some(l => l.includes('NICE_VIEW')), false)
+    assert.equal(docs.some(doc => [...left(doc), ...right(doc)].some(l => l.includes('NICE_VIEW'))), false)
   })
 
   it('leave out display settings for a custom resolution', () => {
@@ -194,7 +190,7 @@ describe('config folder', () => {
 
     assert.deepEqual(Object.keys(files(doc)), [
       'config/corne_left.conf', 'config/corne_right.conf', 'config/corne.conf', 'config/corne.keymap',
-      'config/corne_left.overlay', 'build.yaml', 'config/west.yml', '.github/workflows/build.yml',
+      'build.yaml', 'config/west.yml', '.github/workflows/build.yml',
       'README.md', 'design.json', 'build-local.sh', '.gitignore'])
   })
 
@@ -211,18 +207,21 @@ describe('config folder', () => {
     assert.ok('config/lily58.conf' in out && 'config/lily58_left.conf' in out && 'config/lily58_right.conf' in out)
   })
 
-  it('enables the module in the shared .conf', () => {
-    assert.ok(lines(files(fx.design())['config/corne.conf']).includes('CONFIG_ZMK_PANIM=y'))
+  it('names the keebface shield on the first line of the shared .conf', () => {
+    assert.equal(lines(files(fx.design())['config/corne.conf'])[0],
+      '# Shared by both halves. The ' + keebfaceShield + ' shield in build.yaml turns Keebface itself on.')
   })
 
-  it('runs the display below ZMK\'s Bluetooth and split threads in the shared .conf', () => {
-    const conf = lines(files(fx.design())['config/corne.conf'])
-    assert.ok(conf.includes('CONFIG_ZMK_DISPLAY_WORK_QUEUE_DEDICATED=y'))
-    assert.ok(conf.includes('CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7'))
+  it('leaves the display and module settings of the keebface shield out of the shared .conf', () => {
+    const docs = [fx.design(), fx.design({build:miryokuBuild({}, {live:true, studio:true})})]
+
+    assert.equal(docs.some(doc => /CONFIG_ZMK_(DISPLAY|PANIM=|PANIM_LAYOUT)|CONFIG_LV_|NICE_VIEW/
+      .test(files(doc)['config/corne.conf'])), false)
   })
 
-  it('leaves switching the display off to the module\'s sleep timeout in the shared .conf', () => {
-    assert.ok(lines(files(fx.design())['config/corne.conf']).includes('CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=n'))
+  it('holds only the keebface line in the shared .conf for the stock keymap with live mode and without ZMK Studio', () => {
+    assert.deepEqual(lines(files(fx.design({build:fx.build({live:true})}))['config/corne.conf']),
+      ['# Shared by both halves. The keebface shield in build.yaml turns Keebface itself on.'])
   })
 
   it('leaves pointing off in the shared .conf for the stock keymap', () => {
@@ -230,8 +229,25 @@ describe('config folder', () => {
   })
 
   it('turns pointing on in the shared .conf for Miryoku', () => {
-    assert.deepEqual(lines(files(fx.design({build:miryokuBuild()}))['config/corne.conf']).slice(0, 2),
-      ['# Shared by both halves', 'CONFIG_ZMK_POINTING=y'])
+    assert.deepEqual(lines(files(fx.design({build:miryokuBuild({}, {live:true})}))['config/corne.conf']).slice(1),
+      ['CONFIG_ZMK_POINTING=y'])
+  })
+
+  it('turns live mode off in the shared .conf, with a comment, when live mode is off', () => {
+    assert.deepEqual(lines(files(fx.design())['config/corne.conf']).slice(1),
+      ['# Without live mode. The USB serial port of the keebface shield stays, unused.', 'CONFIG_ZMK_PANIM_LIVE=n'])
+  })
+
+  it('writes pointing before the live-mode setting in the shared .conf for Miryoku without live mode', () => {
+    assert.deepEqual(lines(files(fx.design({build:miryokuBuild()}))['config/corne.conf']).slice(1),
+      ['CONFIG_ZMK_POINTING=y', '# Without live mode. The USB serial port of the keebface shield stays, unused.',
+        'CONFIG_ZMK_PANIM_LIVE=n'])
+  })
+
+  it('writes no .overlay file in any mode', () => {
+    const docs = [fx.design(), fx.design({build:fx.build({live:true})}), fx.design({central:1, build:fx.build({live:true, studio:true})})]
+
+    assert.equal(docs.some(doc => Object.keys(files(doc)).some(p => p.endsWith('.overlay'))), false)
   })
 
   it('contains a keymap for a repository keymap', () => {
@@ -264,24 +280,24 @@ describe('config folder', () => {
 })
 
 describe('build.yaml', () => {
-  it('adds the nice!view shields to both halves, on the board target of the controller', () => {
+  it('adds the nice!view shields and then keebface to both halves, on the board target of the controller', () => {
     assert.equal(files(fx.design())['build.yaml'], 'include:\n' +
-      '  - board: nice_nano//zmk\n    shield: corne_left nice_view_adapter nice_view\n' +
-      '  - board: nice_nano//zmk\n    shield: corne_right nice_view_adapter nice_view\n')
+      '  - board: nice_nano//zmk\n    shield: corne_left nice_view_adapter nice_view keebface\n' +
+      '  - board: nice_nano//zmk\n    shield: corne_right nice_view_adapter nice_view keebface\n')
   })
 
-  it('adds no display shield for an OLED', () => {
+  it('adds no display shield for an OLED, only keebface', () => {
     const doc = fx.design({sides:[oled([]), {w:68, h:160, items:[]}], build:fx.build({controller:'nice_nano'})})
 
     assert.equal(files(doc)['build.yaml'], 'include:\n' +
-      '  - board: nice_nano@1.0.0//zmk\n    shield: corne_left\n' +
-      '  - board: nice_nano@1.0.0//zmk\n    shield: corne_right nice_view_adapter nice_view\n')
+      '  - board: nice_nano@1.0.0//zmk\n    shield: corne_left keebface\n' +
+      '  - board: nice_nano@1.0.0//zmk\n    shield: corne_right nice_view_adapter nice_view keebface\n')
   })
 
-  it('adds no display shield for a custom resolution', () => {
+  it('adds no display shield for a custom resolution, only keebface', () => {
     const doc = fx.design({sides:[custom([]), custom([])]})
 
-    assert.match(files(doc)['build.yaml'], /shield: corne_left\n.*\n    shield: corne_right\n$/)
+    assert.match(files(doc)['build.yaml'], /shield: corne_left keebface\n.*\n    shield: corne_right keebface\n$/)
   })
 })
 
@@ -598,73 +614,62 @@ describe('keyboards that share a ZMK shield', () => {
 })
 
 describe('live mode', () => {
-  const overlay = [
-    '/ { chosen { panim,live-uart = &panim_live_uart; }; };',
-    '&zephyr_udc0 {',
-    '    panim_live_uart: panim_live_uart {',
-    '        compatible = "zephyr,cdc-acm-uart";',
-    '    };',
-    '};',
-  ].join('\n') + '\n'
   const live = (overrides = {}, build = {}) => fx.design({build:fx.build({live:true, ...build}), ...overrides})
-  const overlays = doc => Object.keys(files(doc)).filter(p => p.endsWith('.overlay'))
+  const halves = doc => [...left(doc), ...right(doc)]
 
-  it('is left out of both halves, the files and the README when off', () => {
+  it('is turned off in the shared .conf and left out of the halves and the README when off', () => {
     const out = files(fx.design())
 
-    assert.equal(Object.values(out).some(text => /PANIM_LIVE|panim,live-uart|Live editing/.test(text)), false)
-    assert.deepEqual(overlays(fx.design()), [])
+    assert.ok(lines(out['config/corne.conf']).includes('CONFIG_ZMK_PANIM_LIVE=n'))
+    assert.equal(halves(fx.design()).some(l => l.includes('PANIM_LIVE')), false)
+    assert.equal(/panim,live-uart|Live editing/.test(out['README.md']), false)
   })
 
-  it('is enabled on both halves when the left half is central', () => {
-    assert.deepEqual([left(live()).at(-1), right(live()).at(-1)], ['CONFIG_ZMK_PANIM_LIVE=y', 'CONFIG_ZMK_PANIM_LIVE=y'])
+  it('is left to the keebface shield when on: no live-mode setting in any .conf file', () => {
+    const out = files(live())
+
+    assert.equal(['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf']
+      .some(path => out[path].includes('PANIM_LIVE')), false)
   })
 
-  it('is enabled on both halves when the right half is central, after the central roles', () => {
+  it('keeps the central roles as the last lines of both halves when the right half is central', () => {
     const doc = live({central:1})
 
-    assert.deepEqual(right(doc).slice(-3),
-      ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y', 'CONFIG_ZMK_KEYBOARD_NAME="Corne"', 'CONFIG_ZMK_PANIM_LIVE=y'])
-    assert.deepEqual(left(doc).slice(-2), ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=n', 'CONFIG_ZMK_PANIM_LIVE=y'])
+    assert.deepEqual(right(doc).slice(-2), ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y', 'CONFIG_ZMK_KEYBOARD_NAME="Corne"'])
+    assert.equal(left(doc).at(-1), 'CONFIG_ZMK_SPLIT_ROLE_CENTRAL=n')
   })
 
-  it('writes the USB serial overlay for a left central half only', () => {
-    assert.deepEqual(overlays(live()), ['config/corne_left.overlay'])
-    assert.equal(files(live())['config/corne_left.overlay'], overlay)
+  it('writes no overlay for the central half, whichever half is central', () => {
+    for (const central of [0, 1]) {
+      assert.deepEqual(Object.keys(files(live({central}))).filter(p => p.endsWith('.overlay')), [])
+    }
   })
 
-  it('writes the USB serial overlay for a right central half only', () => {
-    const doc = live({central:1})
-
-    assert.deepEqual(overlays(doc), ['config/corne_right.overlay'])
-    assert.equal(files(doc)['config/corne_right.overlay'], overlay)
-  })
-
-  it('names the overlay after the shield of a keyboard that shares one', () => {
-    const doc = live({}, {keyboard:'corne5'})
-
-    assert.deepEqual(overlays(doc), ['config/corne_left.overlay'])
-    assert.ok(lines(files(doc)['config/corne_left.conf']).includes('CONFIG_ZMK_PANIM_LIVE=y'))
-  })
-
-  it('is explained in the README: both halves, central overlay, relay, browser and flash cost', () => {
+  it('is explained in the README: both halves, the keebface shield, relay, browser and flash cost', () => {
     const readme = files(live({central:1}))['README.md']
 
     assert.ok(readme.includes('\n## Live editing over USB (experimental)\n'))
-    assert.ok(readme.includes('Both halves are built with live mode'))
-    assert.ok(readme.includes('The right half is the central half and also gets a USB serial port in `config/corne_right.overlay`'))
+    assert.ok(readme.includes('Both halves are built with live mode, which the `keebface` shield in `build.yaml` turns on.'))
+    assert.ok(readme.includes('The right half is the central half and also gets a USB serial port from that shield.'))
     assert.ok(readme.includes('keeps the design of the left half and passes it on'))
     assert.ok(readme.includes('so the left half never needs a cable'))
     assert.ok(readme.includes('switch the left half on'))
     assert.ok(readme.includes('Chrome or Edge'))
     assert.ok(readme.includes('about 30 KB of flash on each half'))
+    assert.doesNotMatch(readme, /overlay/)
   })
 
   it('names the left half as central and the right half as relayed when the left half is central', () => {
     const readme = files(live())['README.md']
 
-    assert.ok(readme.includes('The left half is the central half and also gets a USB serial port in `config/corne_left.overlay`'))
+    assert.ok(readme.includes('The left half is the central half and also gets a USB serial port from that shield.'))
     assert.ok(readme.includes('keeps the design of the right half'))
+  })
+
+  it('names the .conf files of the shield in the README of a keyboard that shares one', () => {
+    const readme = files(live({}, {keyboard:'corne5'}))['README.md']
+
+    assert.ok(readme.includes('The settings in `config/corne_left.conf` and `_right.conf` are the design the keyboard shows until you store one.'))
   })
 
   it('comes before the checklist in the README', () => {
@@ -837,12 +842,28 @@ describe('additions to an existing zmk-config', () => {
   const text = (doc, path) => additions(doc).pieces.find(p => p.path === path).text
   const live = (overrides = {}, build = {}) => fx.design({build:fx.build({live:true, ...build}), ...overrides})
 
-  it('lists west.yml twice, the .conf files and build.yaml, each with a note', () => {
+  it('lists west.yml twice, build.yaml, the shared .conf and the design of each half without live mode, each with a note', () => {
     const {pieces} = additions(fx.design())
 
-    assert.deepEqual(pieces.map(p => p.path), ['config/west.yml', 'config/west.yml', 'config/corne.conf',
-      'config/corne_left.conf', 'config/corne_right.conf', 'build.yaml'])
+    assert.deepEqual(pieces.map(p => p.path), ['config/west.yml', 'config/west.yml', 'build.yaml',
+      'config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf'])
     assert.ok(pieces.every(p => p.note && p.text))
+  })
+
+  it('lists west.yml twice, build.yaml and a note on the design with live mode on, without ZMK Studio', () => {
+    assert.deepEqual(paths(live()), ['config/west.yml', 'config/west.yml', 'build.yaml', 'The design'])
+  })
+
+  it('says with live mode on that the design is stored from Keebface Studio, in a note without text', () => {
+    assert.deepEqual(additions(live()).pieces.at(-1), {path:'The design', text:'', note:'Not part of this build. ' +
+      'After flashing, press Connect keyboard and then Save to keyboard: the keyboard stores the design of both halves.'})
+  })
+
+  it('tells to add the word keebface at the end of each shield line of build.yaml', () => {
+    const {note} = additions(fx.design()).pieces[2]
+
+    assert.equal(note, 'Add the word keebface at the end of the shield line of each half, after the display shields. ' +
+      'That word turns on everything Keebface needs. These are the lines for your hardware: compare them with your build.yaml.')
   })
 
   it('adds the remote of the module under remotes', () => {
@@ -870,13 +891,30 @@ describe('additions to an existing zmk-config', () => {
     assert.ok(note.includes('build-user-config.yml'))
   })
 
-  it('has the same .conf and build.yaml text as the full export', () => {
+  it('has the same half .conf and build.yaml text as the full export without live mode', () => {
     const doc = fx.design({left:[fx.animation({key:'saturn'})], right:[fx.battery()], central:1})
     const out = files(doc)
 
-    for (const path of ['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf', 'build.yaml']) {
+    for (const path of ['config/corne_left.conf', 'config/corne_right.conf', 'build.yaml']) {
       assert.equal(text(doc, path), out[path])
     }
+  })
+
+  it('gives the shared .conf piece the settings of the full export without its keebface comment line', () => {
+    const doc = fx.design()
+
+    assert.deepEqual(lines(text(doc, 'config/corne.conf')), lines(files(doc)['config/corne.conf']).slice(1))
+  })
+
+  it('names each half .conf piece as the design of that half', () => {
+    const [leftPiece, rightPiece] = additions(fx.design()).pieces.slice(-2)
+
+    assert.equal(leftPiece.note, 'The design of the left half. Add these lines; create the file if you do not have it.')
+    assert.equal(rightPiece.note, 'The design of the right half. Add these lines; create the file if you do not have it.')
+  })
+
+  it('leaves out the shared .conf piece when there is nothing to set: live mode on, no ZMK Studio', () => {
+    assert.equal(paths(live({}, {keymap:'miryoku', miryoku:fx.noMiryoku()})).includes('config/corne.conf'), false)
   })
 
   it('leaves out the settings of a keymap the user does not take along', () => {
@@ -900,21 +938,12 @@ describe('additions to an existing zmk-config', () => {
   it('name the files after the shield of a keyboard that shares one', () => {
     const doc = fx.design({build:fx.build({keyboard:'corne5'})})
 
-    assert.deepEqual(paths(doc).slice(2, 5), ['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf'])
+    assert.deepEqual(paths(doc).slice(3), ['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf'])
   })
 
-  it('has no overlay without live mode', () => {
-    assert.equal(paths(fx.design()).some(p => p.endsWith('.overlay')), false)
-  })
-
-  it('takes the live-mode overlays from the full export, before build.yaml', () => {
-    for (const doc of [live(), live({central:1}), live({}, {keyboard:'corne5'})]) {
-      const overlays = Object.keys(files(doc)).filter(p => p.endsWith('.overlay'))
-      const pieces = additions(doc).pieces
-
-      assert.deepEqual(pieces.slice(5, -1).map(p => p.path), overlays)
-      for (const path of overlays) assert.equal(text(doc, path), files(doc)[path])
-      assert.match(pieces[5].note, /^Live mode\. ZMK loads only one overlay per half/)
+  it('has no overlay, with or without live mode', () => {
+    for (const doc of [fx.design(), live(), live({central:1})]) {
+      assert.equal(paths(doc).some(p => p.endsWith('.overlay')), false)
     }
   })
 })
@@ -938,14 +967,14 @@ describe('ZMK Studio', () => {
 
   it('gives the left central half the snippet in build.yaml, and the right half none', () => {
     assert.equal(files(studio())['build.yaml'], 'include:\n' +
-      '  - board: nice_nano//zmk\n    shield: corne_left nice_view_adapter nice_view\n    snippet: ' + studioSnippet + '\n' +
-      '  - board: nice_nano//zmk\n    shield: corne_right nice_view_adapter nice_view\n')
+      '  - board: nice_nano//zmk\n    shield: corne_left nice_view_adapter nice_view keebface\n    snippet: ' + studioSnippet + '\n' +
+      '  - board: nice_nano//zmk\n    shield: corne_right nice_view_adapter nice_view keebface\n')
   })
 
   it('gives a right central half the snippet, and the left half none', () => {
     const yaml = files(studio({}, {central:1}))['build.yaml']
 
-    assert.match(yaml, /corne_right nice_view_adapter nice_view\n    snippet: studio-rpc-usb-uart\n$/)
+    assert.match(yaml, /corne_right nice_view_adapter nice_view keebface\n    snippet: studio-rpc-usb-uart\n$/)
     assert.equal(yaml.match(/snippet/g).length, 1)
   })
 
@@ -995,7 +1024,16 @@ describe('ZMK Studio', () => {
     const yaml = piece(studio(), 'build.yaml')
 
     assert.equal(yaml.text, files(studio())['build.yaml'])
-    assert.match(yaml.note, /the ZMK Studio snippet of the central half/)
+    assert.match(yaml.note, /after the display shields, and the ZMK Studio snippet to the central half\. /)
+  })
+
+  it('reaches the pieces for an existing zmk-config with live mode on: the shared .conf with ZMK Studio, then the design note', () => {
+    const doc = studio({live:true})
+    const pieces = additions(doc).pieces
+
+    assert.deepEqual(pieces.map(p => p.path), ['config/west.yml', 'config/west.yml', 'build.yaml', 'config/corne.conf', 'The design'])
+    assert.deepEqual(lines(pieces[3].text), ['CONFIG_ZMK_STUDIO=y'])
+    assert.match(pieces[3].note, /^Both halves\. Add these lines; create the file if you do not have it\. .*&studio_unlock/)
   })
 
   it('leaves the notes of the pieces for an existing zmk-config alone when off', () => {
@@ -1087,6 +1125,11 @@ describe('Miryoku fork', () => {
   const half = (doc, n) => lines(files(doc)['config/corne_' + ['left', 'right'][n] + '.conf'])
   const blocks = doc => fork(doc).pieces.filter(p => p.note.includes('settings, already in the file above')).map(p => p.text)
   const pinned = () => ({...fx.hardware(), module:{...fx.hardware().module, revision:'f'.repeat(40)}})
+  const liveDoc = (overrides = {}) => fx.design({build:fx.build({live:true}), ...overrides})
+  /** The kconfig block of each job in the workflow, or '' for a job without one. */
+  const jobBlocks = doc => workflow(doc).split(/\n  (?:left|right):\n/).slice(1)
+    .map(job => (job.match(/      kconfig: >-\n[\s\S]*$/) || [''])[0].trimEnd())
+  const shared = ['CONFIG_ZMK_POINTING=y', 'CONFIG_ZMK_PANIM_LIVE=n']
 
   /** The kconfig value as main.yml's `echo "..."` writes it: YAML folds the lines with spaces, JSON decodes, sh unescapes \". */
   function echoed(block) {
@@ -1097,12 +1140,34 @@ describe('Miryoku fork', () => {
     return value[0].replace(/\\"/g, '"').split('\n').map(line => line.trim())
   }
 
-  it('lists the workflow, the main.yml fix, the shared .conf and the settings of each half, each with a note', () => {
+  it('lists the workflow, the main.yml fix and the settings of each half without live mode, each with a note', () => {
     const {pieces} = fork(fx.design())
 
     assert.deepEqual(pieces.map(p => p.path), ['.github/workflows/build-keebface.yml', '.github/workflows/main.yml',
-      'config/corne.conf', '.github/workflows/build-keebface.yml', '.github/workflows/build-keebface.yml'])
+      '.github/workflows/build-keebface.yml', '.github/workflows/build-keebface.yml'])
     assert.ok(pieces.every(p => p.note && p.text))
+  })
+
+  it('lists the workflow, the main.yml fix, the shared .conf and the design note with live mode on', () => {
+    assert.deepEqual(paths(liveDoc()), ['.github/workflows/build-keebface.yml', '.github/workflows/main.yml',
+      'config/corne.conf', 'The design'])
+  })
+
+  it('says in the workflow header that the keebface word turns Keebface on and that the design is in the kconfig blocks, without live mode', () => {
+    assert.ok(workflow(fx.design()).startsWith('# Keebface firmware for the Corne, from Keebface Studio.\n' +
+      '# Builds each half with Miryoku\'s own main.yml, ZMK main and the Keebface module. The word keebface\n' +
+      '# at the end of each shield list turns on everything Keebface needs.\n' +
+      '# The design of each half is in its kconfig input: one JSON string, so every setting after the first starts\n' +
+      '# with \\n. To change the design, replace the kconfig blocks with new ones from Keebface Studio.\nname: '))
+  })
+
+  it('says in the workflow header that the design is sent from Keebface Studio with live mode on', () => {
+    assert.match(workflow(liveDoc()), /turns on everything Keebface needs\.\n# The design is not part of the build: send it from Keebface Studio with Connect keyboard and Save to keyboard\.\nname: /)
+  })
+
+  it('tells how to do the same in a workflow of one\'s own', () => {
+    assert.match(fork(fx.design()).pieces[0].note,
+      /In a workflow of your own, the same two things do it: the module in modules, and the word keebface at the end of each shield list\.$/)
   })
 
   it('writes a workflow that runs on demand with a read-only token and calls Miryoku\'s main.yml per half', () => {
@@ -1119,7 +1184,7 @@ describe('Miryoku fork', () => {
 
     for (const side of ['left', 'right']) {
       assert.ok(text.includes(`  ${side}:\n    uses: ./.github/workflows/main.yml\n    with:\n      board: '["nice_nano//zmk"]'\n` +
-        `      shield: '["corne_${side} nice_view_adapter nice_view"]'\n      modules: '["example/zmk-peripheral-animations/main"]'\n` +
+        `      shield: '["corne_${side} nice_view_adapter nice_view keebface"]'\n      modules: '["example/zmk-peripheral-animations/main"]'\n` +
         `      branches: '["zmkfirmware/zmk/main"]'\n`))
     }
   })
@@ -1147,19 +1212,41 @@ describe('Miryoku fork', () => {
     for (const block of blocks(doc)) assert.ok(workflow(doc).includes(block))
   })
 
-  for (const live of [false, true]) {
-    for (const central of [0, 1]) {
-      it('writes kconfig that parses as JSON and echoes to the .conf lines of each half, ' +
-          (live ? 'with' : 'without') + ' live mode, central ' + ['left', 'right'][central], () => {
-        const doc = fx.design({left:[fx.animation(), fx.battery()], right:[fx.image(), fx.layer()], central,
-          build:fx.build({live})})
+  for (const central of [0, 1]) {
+    it('writes kconfig that parses as JSON and echoes to the shared settings and then the .conf lines of each half, ' +
+        'without live mode, central ' + ['left', 'right'][central], () => {
+      const doc = fx.design({left:[fx.animation(), fx.battery()], right:[fx.image(), fx.layer()], central})
 
-        blocks(doc).forEach((block, n) => {
-          assert.deepEqual(echoed(block), half(doc, n).filter(line => !line.startsWith('#')))
-        })
+      blocks(doc).forEach((block, n) => {
+        assert.deepEqual(echoed(block), [...shared, ...half(doc, n).filter(line => !line.startsWith('#'))])
       })
-    }
+    })
   }
+
+  it('puts the same kconfig blocks in the jobs of the workflow as in the pieces, without live mode', () => {
+    const doc = fx.design({central:1})
+
+    assert.deepEqual(jobBlocks(doc), blocks(doc).map(block => block.trimEnd()))
+  })
+
+  it('gives the jobs no kconfig with live mode on when the left half is central, as the design goes over USB', () => {
+    const doc = liveDoc({left:[fx.animation()], right:[fx.battery()]})
+
+    assert.deepEqual(jobBlocks(doc), ['', ''])
+    assert.doesNotMatch(workflow(doc), /kconfig/)
+  })
+
+  it('gives the jobs only the central roles as kconfig with live mode on when the right half is central', () => {
+    const doc = liveDoc({central:1, left:[fx.animation()], right:[fx.battery()]})
+    const [leftBlock, rightBlock] = jobBlocks(doc)
+
+    assert.deepEqual(echoed(leftBlock), ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=n'])
+    assert.deepEqual(echoed(rightBlock), ['CONFIG_ZMK_SPLIT_ROLE_CENTRAL=y', 'CONFIG_ZMK_KEYBOARD_NAME="Corne"'])
+  })
+
+  it('lists no kconfig pieces with live mode on, whichever half is central', () => {
+    for (const central of [0, 1]) assert.deepEqual(blocks(liveDoc({central})), [])
+  })
 
   it('escapes the quotes of a string setting for JSON and for sh, as Daniel\'s fork does', () => {
     const doc = fx.design({central:1})
@@ -1189,40 +1276,45 @@ describe('Miryoku fork', () => {
     assert.ok(piece.note.includes("run_name=`echo $run_name | tr ' ' '-'`"))
   })
 
-  it('writes the shared settings with pointing for Miryoku\'s mouse layer, and says to append them', () => {
-    const piece = fork(fx.design()).pieces[2]
+  it('writes only pointing for Miryoku\'s mouse layer in the shared .conf with live mode on, and says to append it', () => {
+    const piece = fork(liveDoc()).pieces[2]
 
-    assert.equal(piece.text, files(fx.design({build:miryokuBuild()}))['config/corne.conf'])
-    assert.match(piece.note, /Add these lines at the end of the file, or create it\. CONFIG_ZMK_POINTING=y is needed for Miryoku's mouse layer/)
+    assert.equal(piece.text, 'CONFIG_ZMK_POINTING=y\n')
+    assert.match(piece.note, /^Both halves, for Miryoku's mouse layer\. Add the line at the end of the file, or create it; leave it out if the file has it already\.$/)
   })
 
-  it('adds the live-mode overlay of the central half when live mode is on', () => {
-    for (const central of [0, 1]) {
-      const doc = fx.design({central, build:fx.build({live:true})})
-      const overlay = fork(doc).pieces.find(p => p.path.endsWith('.overlay'))
+  it('says with live mode on that the design is stored from Keebface Studio, in a note without text', () => {
+    assert.deepEqual(fork(liveDoc()).pieces[3], {path:'The design', text:'', note:'Not part of this build. ' +
+      'After flashing, press Connect keyboard and then Save to keyboard: the keyboard stores the design of both halves.'})
+  })
 
-      assert.equal(overlay.path, 'config/corne_' + ['left', 'right'][central] + '.overlay')
-      assert.equal(overlay.text, files(doc)[overlay.path])
+  it('has no shared .conf piece and no design note without live mode, as the kconfig blocks carry both', () => {
+    assert.equal(paths(fx.design()).some(p => p === 'config/corne.conf' || p === 'The design'), false)
+  })
+
+  it('has no overlay, with or without live mode', () => {
+    for (const doc of [fx.design(), liveDoc(), liveDoc({central:1})]) {
+      assert.equal(paths(doc).some(p => p.endsWith('.overlay')), false)
     }
   })
 
-  it('has no overlay without live mode', () => {
-    assert.equal(paths(fx.design()).some(p => p.endsWith('.overlay')), false)
-  })
+  for (const live of [false, true]) {
+    it('leaves ZMK Studio out and says why in a note without text, as Miryoku\'s workflow has no snippet input, ' +
+        (live ? 'with' : 'without') + ' live mode', () => {
+      const doc = fx.design({build:fx.build({studio:true, live})})
+      const {pieces} = fork(doc)
 
-  it('leaves ZMK Studio out and says why in a note without text, as Miryoku\'s workflow has no snippet input', () => {
-    const doc = fx.design({build:fx.build({studio:true})})
-    const {pieces} = fork(doc)
-
-    assert.deepEqual(pieces.at(-1), {path:'ZMK Studio', text:'', note:pieces.at(-1).note})
-    assert.match(pieces.at(-1).note, /^Not available through this route: Miryoku's workflow has no input for the ZMK Studio snippet/)
-    assert.equal(pieces.some(p => /ZMK_STUDIO|snippet:/.test(p.text)), false)
-  })
+      assert.deepEqual(pieces.at(-1), {path:'ZMK Studio', text:'', note:pieces.at(-1).note})
+      assert.match(pieces.at(-1).note, /^Not available through this route: Miryoku's workflow has no input for the ZMK Studio snippet/)
+      assert.equal(pieces.some(p => /ZMK_STUDIO|snippet:/.test(p.text)), false)
+    })
+  }
 
   it('names the files after the shield of a keyboard that shares one', () => {
     const doc = fx.design({build:fx.build({keyboard:'corne5', live:true})})
 
-    assert.deepEqual(paths(doc).filter(p => p.startsWith('config/')), ['config/corne.conf', 'config/corne_left.overlay'])
+    assert.deepEqual(paths(doc).filter(p => p.startsWith('config/')), ['config/corne.conf'])
+    assert.match(workflow(doc), /shield: '\["corne_left nice_view_adapter nice_view keebface"\]'/)
   })
 
   it('has no keymap warnings, but keeps the others', () => {

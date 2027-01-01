@@ -17,8 +17,11 @@ import {editorModel, presets} from '../web/model.js'
 // A repository keymap or the user's own keymap needs files from the user, so neither can be prebuilt.
 const keymaps = ['default', 'miryoku']
 const halves = ['left', 'right']
-/** Every variant is built with ZMK Studio, so its keys can change without another build. */
-export const prebuiltStudio = true
+/**
+ * Ready-made firmware is built without ZMK Studio. The stock keymaps have no &studio_unlock key, so it could
+ * only run unlocked: anyone who can reach the keyboard could then change its keys.
+ */
+export const prebuiltStudio = false
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '_')
 
 /** File names without extension; CI names its .uf2 files with them and the manifest points at them. */
@@ -70,7 +73,7 @@ export function prebuilt(widgets, effects, hardware) {
 
   /**
    * The Studio's default design on the variant's hardware, as the display dialog resizes it. Live mode
-   * and ZMK Studio are on, so the owner of the keyboard changes the design and the keys without another build.
+   * is on, so the owner of the keyboard changes the design without another build.
    */
   function design({keyboard, controller, display, keymap}) {
     const doc = model.initial()

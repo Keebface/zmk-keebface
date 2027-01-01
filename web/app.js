@@ -718,7 +718,7 @@ function exportDialog(mode=exportMode) {
       <p class="warn" id="pending" hidden></p></div>
       <h3>Live mode</h3>
       <label class="line">Live editing over USB (experimental)<input id="live" type="checkbox"></label>
-      <p class="note">Adds live mode to both halves: plug in the central half, it passes the other half its design. About 30 KB of flash per half, used from Chrome or Edge.</p>
+      <p class="note">Plug in the central half and change the design from this page; it passes the other half its design. About 30 KB of flash per half, used from Chrome or Edge. Without it the design is part of the build.</p>
       <h3>ZMK Studio</h3>
       <label class="line">Change keys with ZMK Studio<input id="studio" type="checkbox"></label>
       <p class="note">Adds ZMK Studio to the central half: change the keymap at zmk.studio in Chrome or Edge, without another build. About 25 KB of flash.</p>
@@ -844,8 +844,8 @@ function exportDialog(mode=exportMode) {
     if (add) {
       $('add-heading').textContent=exportMode==='fork' ? 'Add to your Miryoku fork' : 'Add to your zmk-config'
       $('add-intro').textContent=exportMode==='fork'
-        ? 'For a fork of manna-harbour/miryoku_zmk that builds with Miryoku\'s own workflow. The fork keeps its keymap. Paths are relative to the root of your fork; files are named after the ZMK shield '+kb+'.'
-        : 'Keep your keymap and add these pieces. Paths are relative to the root of your zmk-config; files are named after the ZMK shield '+kb+'.'
+        ? 'For a fork of manna-harbour/miryoku_zmk that builds with Miryoku\'s own workflow. The fork keeps its keymap. Keebface is the module plus the word '+facts.shield+' in the shield list. Paths are relative to the root of your fork.'
+        : 'Keep your keymap. Keebface is two additions: the module in west.yml, and the word '+facts.shield+' in the shield list of build.yaml. Paths are relative to the root of your zmk-config.'
       pieces(extra.pieces)
     }
     $('remote-path').placeholder='config/'+kb+'.keymap'
