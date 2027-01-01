@@ -235,12 +235,12 @@ describe('config folder', () => {
 
   it('turns live mode off in the shared .conf, with a comment, when live mode is off', () => {
     assert.deepEqual(lines(files(fx.design())['config/corne.conf']).slice(1),
-      ['# Without live mode. The USB serial port of the keebface shield stays, unused.', 'CONFIG_ZMK_PANIM_LIVE=n'])
+      ['# Without live mode, and without its USB serial port.', 'CONFIG_ZMK_PANIM_LIVE=n'])
   })
 
   it('writes pointing before the live-mode setting in the shared .conf for Miryoku without live mode', () => {
     assert.deepEqual(lines(files(fx.design({build:miryokuBuild()}))['config/corne.conf']).slice(1),
-      ['CONFIG_ZMK_POINTING=y', '# Without live mode. The USB serial port of the keebface shield stays, unused.',
+      ['CONFIG_ZMK_POINTING=y', '# Without live mode, and without its USB serial port.',
         'CONFIG_ZMK_PANIM_LIVE=n'])
   })
 

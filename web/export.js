@@ -224,7 +224,7 @@ export function exporter(widgets, hardware) {
     // Miryoku's mouse layer needs pointing support, which ZMK leaves off by default.
     ...(build.keymap === 'miryoku' ? ['CONFIG_ZMK_POINTING=y'] : []),
     // The design is then part of the build: the settings of each half.
-    ...(build.live ? [] : ['# Without live mode. The USB serial port of the keebface shield stays, unused.', 'CONFIG_ZMK_PANIM_LIVE=n']),
+    ...(build.live ? [] : ['# Without live mode, and without its USB serial port.', 'CONFIG_ZMK_PANIM_LIVE=n']),
     // ZMK Studio's RPC runs on the central half only; the setting is harmless on the peripheral.
     ...studioConf(build, theirKeymap),
   ]

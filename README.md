@@ -270,7 +270,8 @@ for example in `config/<shield>_left.overlay`:
 
 The export dialog has the option **Live editing over USB (experimental)**.
 With it off, the export writes `CONFIG_ZMK_PANIM_LIVE=n` to the shared
-`.conf` file; the shield's USB serial port then stays, unused. The USB link
+`.conf` file; the firmware then has no USB serial port, and is about 30 KB
+of flash and 22 KB of RAM smaller on the central half. The USB link
 of the central half has run on a keyboard; the relay to the peripheral half
 builds but has not run on a keyboard yet.
 
@@ -519,8 +520,21 @@ its own, layout mode and live mode with its USB serial port, and it turns
 off ZMK's display blanking and the nice!view's own status screen. Nothing
 else is needed: after flashing, the design comes from Keebface Studio over
 USB. A setting in your own `config/<shield>.conf` is read later and wins,
-for example `CONFIG_ZMK_PANIM_LIVE=n`. Do not combine it with another
-module that provides the custom status screen.
+for example `CONFIG_ZMK_PANIM_LIVE=n`. Without `keebface` in the shield
+list the module does nothing: the firmware is the same as without it.
+
+Only one module can draw the status screen. Built together with Keebface
+on ZMK 603bc3c (compile checks, not run on a keyboard):
+
+| With | Result |
+|------|--------|
+| `nice_view_gem` (nice-view-gem) | Does not link: both define the status screen. Use `nice_view` with `keebface`, or leave `keebface` out. |
+| `dongle_display` (zmk-dongle-display) | Does not link, for the same reason. Use one of the two. |
+| `nice_oled` (zmk-nice-oled) | Builds with `CONFIG_NICE_OLED_WIDGET_STATUS=n`; Keebface then draws the screen. |
+| zmk-rgbled-widget, zmk-helpers, RGB underglow, pointing, ZMK Studio, the `zmk-usb-logging` snippet | Build. Studio and USB logging each add a second USB serial port. |
+
+`keebface` works anywhere in the shield list with ZMK's own display
+shields; last is the safe place, because a later shield's settings win.
 
 The sections below set the same things by hand, without the shield.
 
