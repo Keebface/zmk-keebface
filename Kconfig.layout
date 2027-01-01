@@ -153,8 +153,8 @@ config ZMK_PANIM_LIVE
       the peripheral's design and passes it on over the split link, so
       the peripheral never needs a cable. A design can be stored in
       flash; each half then shows it from power-on. On a Corne with
-      nice!view it costs 29 KB of flash and 20 KB of RAM on the central
-      half, 23 KB of flash and 9 KB of RAM on the peripheral half.
+      nice!view it costs 29 KB of flash and 22 KB of RAM on the central
+      half, 23 KB of flash and 12 KB of RAM on the peripheral half.
 
       The central half (or a keyboard that is not split) needs a USB
       serial port in the devicetree, for example in
@@ -170,6 +170,16 @@ config ZMK_PANIM_LIVE
       The peripheral half needs no overlay.
 
 if ZMK_PANIM_LIVE
+
+config ZMK_PANIM_LIVE_STACK_SIZE
+    int "Stack size of the live mode work queue"
+    default 1536
+    help
+      The thread that stores designs in flash, answers long requests
+      and sends the relay messages. Its deepest call, a settings write
+      that starts NVS garbage collection, needs about 830 bytes by GCC's
+      stack usage analysis at ZMK 603bc3c; the rest is room for an
+      exception frame and for logging.
 
 config ZMK_PANIM_LIVE_USB
     def_bool ZMK_USB && (!ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL)

@@ -1,7 +1,8 @@
-/* Exposes the firmware's design decoder, wire framing and relay to the web tests
+/* Exposes the firmware's design decoder, wire framing, relay and rate limits to the web tests
  * (web/test/live.wasm).
  * SPDX-License-Identifier: MIT */
 #include "design.h"
+#include "limit.h"
 #include "relay.h"
 #include "wire.h"
 
@@ -54,6 +55,11 @@ int wire_type(void) { return wire.type; }
 int wire_length(void) { return wire.length; }
 /* Frames input()[0..len) into frame_bytes(); returns the frame size. */
 int wire_frame(int type, int len) { return panim_wire_frame(type, input_bytes, len, framed); }
+/* The same, with the payload already in place at frame_bytes() + 5, as live_usb.c builds it. */
+int wire_frame_in_place(int type, int len) {
+    for (int i = 0; i < len; i++) framed[5 + i] = input_bytes[i];
+    return panim_wire_frame(type, framed + 5, len, framed);
+}
 int crc(int len) { return panim_crc16(0xFFFF, input_bytes, len); }
 
 /* Relay: relay_message() writes index, param1, param2 of a message of input()[0..len) to
@@ -81,3 +87,14 @@ int relay_feed(int index, uint32_t param1, uint32_t param2) {
 }
 int relay_len(void) { return rx.len; }
 int relay_flags(void) { return rx.flags; }
+
+/* Relay pacing: one pacer, as on the central. */
+static struct panim_relay_pacer pacer;
+uint32_t relay_pace(uint32_t took_ms) { return panim_relay_pace(&pacer, took_ms); }
+
+/* Rate limits: one token bucket. */
+static struct panim_bucket bucket;
+void bucket_reset(uint32_t refill_ms, int burst) {
+    bucket = (struct panim_bucket){.refill_ms = refill_ms, .burst = burst};
+}
+int bucket_take(uint32_t now_ms) { return panim_bucket_take(&bucket, now_ms); }

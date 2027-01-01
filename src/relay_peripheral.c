@@ -9,13 +9,14 @@
  * The peripheral also stores a design that the central stored, so it shows the right design
  * from power-on instead of only once the central connects. The central sends it again on every
  * connection; an unchanged design is not written again (panim_live_write), so only a real
- * change wears the flash, at most once every PANIM_LIVE_STORE_INTERVAL_MS.
+ * change wears the flash, within the same write budget as on the central (limit.h).
  *
  * SPDX-License-Identifier: MIT */
 #include <zephyr/device.h>
 #include <zephyr/kernel.h>
 #include <drivers/behavior.h>
 #include <zmk/behavior.h>
+#include "limit.h"
 #include "live.h"
 #include "relay.h"
 
@@ -26,9 +27,11 @@ static struct panim_relay_rx rx = {.blob = blob, .capacity = sizeof(blob)};
 static void store(struct k_work *item);
 static K_WORK_DELAYABLE_DEFINE(store_work, store);
 
+/* On panim_live_queue: a flash write takes milliseconds. A write refused for the budget is
+ * tried again once a token has come back; it then stores whatever design is newest. */
 static void store(struct k_work *item) {
     if (panim_live_write(true) == -EBUSY) {
-        k_work_schedule(&store_work, K_MSEC(PANIM_LIVE_STORE_INTERVAL_MS));
+        k_work_schedule_for_queue(&panim_live_queue, &store_work, K_MSEC(PANIM_STORE_REFILL_MS));
     }
 }
 
@@ -44,7 +47,7 @@ static int on_message(struct zmk_behavior_binding *binding,
         return ZMK_BEHAVIOR_OPAQUE;
     }
     panim_live_offer(blob, rx.len);
-    if (rx.flags & PANIM_RELAY_KEEP) k_work_schedule(&store_work, K_NO_WAIT);
+    if (rx.flags & PANIM_RELAY_KEEP) k_work_schedule_for_queue(&panim_live_queue, &store_work, K_NO_WAIT);
     return ZMK_BEHAVIOR_OPAQUE;
 }
 

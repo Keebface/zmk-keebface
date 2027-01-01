@@ -1,16 +1,20 @@
 /* Live mode over a USB CDC-ACM port: Keebface Studio talks to this half in frames (wire.h).
  * On the central of a split keyboard it also reaches the peripheral's design through the relay.
  *
- * The frame being received is owned by the USB serial callback; replies that need flash or
- * take long are built on the system work queue.
+ * The USB serial callback (on the USB work queue) owns the frame being received and answers
+ * what is quick. What needs flash or a large reply runs on panim_live_queue (live.c). Every
+ * outgoing frame, from either context, goes through queue(), the one way out: frames cannot
+ * interleave, and nothing ever waits for the host to read.
  *
  * SPDX-License-Identifier: MIT */
 #include <zephyr/device.h>
 #include <zephyr/drivers/uart.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
+#include <zephyr/sys/ring_buffer.h>
 #include <drivers/behavior.h>
 #include <zmk/behavior.h>
+#include "limit.h"
 #include "live.h"
 #include "wire.h"
 
@@ -33,32 +37,62 @@ static const struct device *const uart = DEVICE_DT_GET(DT_CHOSEN(panim_live_uart
 static uint8_t frame[PANIM_LIVE_BLOB_MAX];
 static struct panim_wire wire = {.payload = frame, .capacity = sizeof(frame)};
 
+/* Outgoing bytes, under `tx_lock`, a mutex: only threads touch them, and copying a large
+ * reply should not keep interrupts locked. Room for the largest reply and a few short ones. The USB
+ * serial callback moves them to the driver whenever the driver can take more (uart_fifo_fill
+ * copies what fits into the driver's buffer and never waits). A host that stops reading leaves
+ * them here; further replies that do not fit are dropped whole, and the keyboard carries on. */
+static uint8_t tx_data[PANIM_LIVE_SCRATCH + 64];
+static struct ring_buf tx = RING_BUF_INIT(tx_data, sizeof(tx_data));
+static K_MUTEX_DEFINE(tx_lock);
+
+/* Queues a whole frame, or nothing when it does not fit. Any thread. */
+static bool queue(const uint8_t *bytes, size_t size) {
+    k_mutex_lock(&tx_lock, K_FOREVER);
+    bool fits = ring_buf_space_get(&tx) >= size;
+    if (fits) ring_buf_put(&tx, bytes, size);
+    k_mutex_unlock(&tx_lock);
+    if (fits) uart_irq_tx_enable(uart);
+    return fits;
+}
+
+/* USB serial callback only: hands queued bytes to the driver, 64 at a time because the driver
+ * copies them with interrupts locked. */
+static void transmit(const struct device *dev) {
+    bool more = true;
+    while (more && uart_irq_tx_ready(dev)) {
+        k_mutex_lock(&tx_lock, K_FOREVER);
+        uint8_t *data;
+        uint32_t size = ring_buf_get_claim(&tx, &data, 64);
+        int sent = size ? uart_fifo_fill(dev, data, size) : 0;
+        ring_buf_get_finish(&tx, sent > 0 ? sent : 0);
+        /* Stopped under the lock, so a frame queued meanwhile enables it again. */
+        if (ring_buf_is_empty(&tx)) uart_irq_tx_disable(dev);
+        more = size && sent == (int)size;
+        k_mutex_unlock(&tx_lock);
+    }
+}
+
 static void reply(uint8_t type, const uint8_t *payload, uint16_t len) {
     uint8_t out[8 + PANIM_WIRE_OVERHEAD];
-    size_t size = panim_wire_frame(type | PANIM_WIRE_REPLY, payload, len, out);
-    for (size_t i = 0; i < size; i++) uart_poll_out(uart, out[i]);
+    queue(out, panim_wire_frame(type | PANIM_WIRE_REPLY, payload, len, out));
 }
 
 static void reply_status(uint8_t type, uint8_t status) {
     reply(type, &status, 1);
 }
 
-/* Flash writes, large replies and split messages are slow, so they run on the system work
- * queue. `deferred` has one bit per request type that waits for it, so each request gets its
- * answer also when several arrive before the queue runs. */
+/* Flash writes, large replies and split messages are slow, so they run on panim_live_queue.
+ * `deferred` has one bit per request type that waits for it, so each request gets its answer
+ * also when several arrive before the queue runs. */
 static void work(struct k_work *item);
 static K_WORK_DEFINE(deferred_work, work);
 static atomic_t deferred;
 
-/* Work queue only: a reply being built. */
-static uint8_t body[1 + PANIM_LIVE_BLOB_MAX];
-
 /* Answers GET with the newest design: this half's own, or the relay's copy of the peer's. The
- * USB serial driver drops bytes once its buffer (1 KB by default) is full. Half of that buffer
- * leaves at once, which covers every design without an image; the rest of a large blob follows
- * in steps that the driver can keep up with. */
+ * reply is built in place: the payload goes where panim_wire_frame() puts it. */
 static void report(uint8_t type) {
-    static uint8_t out[sizeof(body) + PANIM_WIRE_OVERHEAD];
+    uint8_t *out = panim_live_scratch, *body = out + 5;
     size_t len;
     if (type == PANIM_WIRE_PEER_GET) {
         /* Empty: the peer shows its own built-in design, which this half does not know. */
@@ -76,10 +110,8 @@ static void report(uint8_t type) {
         }
     }
     body[0] = PANIM_WIRE_OK;
-    size_t size = panim_wire_frame(type | PANIM_WIRE_REPLY, body, len + 1, out);
-    for (size_t i = 0; i < size; i++) {
-        uart_poll_out(uart, out[i]);
-        if (i >= CONFIG_USB_CDC_ACM_RINGBUF_SIZE / 2 && i % 32 == 31) k_msleep(1);
+    if (!queue(out, panim_wire_frame(type | PANIM_WIRE_REPLY, body, len + 1, out))) {
+        reply_status(type, PANIM_WIRE_FAILED);
     }
 }
 
@@ -119,7 +151,22 @@ static void work(struct k_work *item) {
 
 static void defer(uint8_t type) {
     atomic_or(&deferred, BIT(type));
-    k_work_submit(&deferred_work);
+    k_work_submit_to_queue(&panim_live_queue, &deferred_work);
+}
+
+/* Each report copies and checksums up to PANIM_LIVE_BLOB_MAX bytes; a host asking in a loop
+ * gets FAILED instead. The editor asks once per connection. */
+static struct panim_bucket reports[] = {
+    {.refill_ms = PANIM_REPORT_MS, .burst = 1},
+    {.refill_ms = PANIM_REPORT_MS, .burst = 1},
+};
+
+static void defer_report(uint8_t type) {
+    if (panim_bucket_take(&reports[type == PANIM_WIRE_PEER_GET], k_uptime_get_32())) {
+        defer(type);
+    } else {
+        reply_status(type, PANIM_WIRE_FAILED);
+    }
 }
 
 /* Checks a received design. The peer's screen size is unknown here, so its design only gets
@@ -160,14 +207,17 @@ static void handle(void) {
     case PANIM_WIRE_RESET:
         panim_live_offer(NULL, 0);
         __fallthrough;
-    case PANIM_WIRE_GET:
     case PANIM_WIRE_SAVE:
         defer(wire.type);
+        return;
+    case PANIM_WIRE_GET:
+        defer_report(wire.type);
         return;
     case PANIM_WIRE_BOOTLOADER:
         if (!BOOTLOADER_ALLOWED) break;
         reply_status(wire.type, PANIM_WIRE_OK);
-        k_work_schedule(&bootloader_work, K_MSEC(BOOTLOADER_DELAY_MS));
+        k_work_schedule_for_queue(&panim_live_queue, &bootloader_work,
+                                  K_MSEC(BOOTLOADER_DELAY_MS));
         return;
 #if RELAY
     case PANIM_WIRE_PEER_SET:
@@ -182,9 +232,11 @@ static void handle(void) {
     case PANIM_WIRE_PEER_RESET:
         panim_relay_offer(NULL, 0);
         __fallthrough;
-    case PANIM_WIRE_PEER_GET:
     case PANIM_WIRE_PEER_SAVE:
         defer(wire.type);
+        return;
+    case PANIM_WIRE_PEER_GET:
+        defer_report(wire.type);
         return;
 #endif
     }
@@ -201,6 +253,7 @@ static void on_uart(const struct device *dev, void *user_data) {
             if (panim_wire_feed(&wire, chunk[i], k_uptime_get_32())) handle();
         }
     }
+    transmit(dev);
 }
 
 void panim_live_usb_start(void) {

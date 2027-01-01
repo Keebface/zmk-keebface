@@ -30,15 +30,18 @@ for label, symbol in re.findall(r"^\| \[?([^\]|]+?)\]?(?:\(.*?\))? \| `ZMK_PANIM
         effects[symbol.lower()] = label
 (out / "effects.json").write_text(json.dumps(effects, indent=2))
 
-# Live mode: the firmware's effect ids, and its decoder, framing and relay for the web tests.
+# Live mode: the firmware's effect ids, and its decoder, framing, relay and rate limits for the web
+# tests.
 ids = re.findall(r"^ +X\(\w+, (\w+)\)", Path("src/effects.h").read_text(), re.M)
 assert sorted(ids) == sorted([*effects, "image"]), "src/effects.h must list every file in src/effects"
 (out / "live.json").write_text(json.dumps({"effects": {name: i for i, name in enumerate(ids)}}, indent=2))
-compile_module("live", ["scripts/live-shim.c", "src/design.c", "src/wire.c", "src/relay.c"],
+compile_module("live", ["scripts/live-shim.c", "src/design.c", "src/wire.c", "src/relay.c",
+                          "src/limit.c"],
                ["input", "output", "frame_bytes", "wire_payload", "effect_count", "widget_count", "reencode",
                 "decode", "wire_reset", "wire_feed", "wire_type", "wire_length", "wire_frame", "crc",
                 "relay_out", "relay_blob", "relay_count", "relay_message", "relay_reset", "relay_feed",
-                "relay_len", "relay_flags"],
+                "relay_len", "relay_flags", "wire_frame_in_place", "relay_pace", "bucket_reset",
+                "bucket_take"],
                Path("web/test"))
 compile_module("widgets", ["src/widgets.c"], ["widget", "style", "label", "layers"])
 compile_module("canvas", ["scripts/canvas-shim.c", "src/canvas.c"], ["buffer", "panim_fill_area", "panim_hash"],

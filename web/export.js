@@ -86,6 +86,8 @@ export function exporter(widgets, hardware) {
     'CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y',
     'CONFIG_ZMK_DISPLAY_WORK_QUEUE_DEDICATED=y',
     'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_STACK_SIZE=4096',
+    // Below ZMK's Bluetooth and split threads (priority 5), so a heavy frame never delays a keystroke.
+    'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7',
     'CONFIG_LV_Z_MEM_POOL_SIZE=8192',
     'CONFIG_ZMK_PANIM=y',
     'CONFIG_ZMK_PANIM_LAYOUT=y',

@@ -18,7 +18,8 @@ export const status = {ok:0, badDesign:1, unknownType:2, failed:3}
 export const usbFilter = {usbVendorId:0x1d50, usbProductId:0x615e}
 
 const statusText = ['', 'The keyboard rejected the design', 'The keyboard does not know this request',
-  'The keyboard could not store the design']
+  // The firmware also refuses a store when its flash write budget (src/limit.h) is spent.
+  'The keyboard could not store the design. After many saves in a row it takes one a minute: try again later']
 const designErrors = ['', 'unknown design version', 'design cut short', 'unknown options', 'unknown animation',
   'animation outside the display', 'frame time out of range', 'widget unknown or outside the display',
   'wrong length', 'image padding not empty']

@@ -214,6 +214,12 @@ describe('config folder', () => {
     assert.ok(lines(files(fx.design())['config/corne.conf']).includes('CONFIG_ZMK_PANIM=y'))
   })
 
+  it('runs the display below ZMK\'s Bluetooth and split threads in the shared .conf', () => {
+    const conf = lines(files(fx.design())['config/corne.conf'])
+    assert.ok(conf.includes('CONFIG_ZMK_DISPLAY_WORK_QUEUE_DEDICATED=y'))
+    assert.ok(conf.includes('CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7'))
+  })
+
   it('leaves pointing off in the shared .conf for the stock keymap', () => {
     assert.equal(files(fx.design())['config/corne.conf'].includes('CONFIG_ZMK_POINTING'), false)
   })

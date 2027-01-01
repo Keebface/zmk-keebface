@@ -6,7 +6,14 @@
 #include "layout.h"
 
 #define PANIM_LIVE_BLOB_MAX PANIM_DESIGN_MAX(PANIM_SCREEN_W, PANIM_SCREEN_H)
-#define PANIM_LIVE_STORE_INTERVAL_MS 2000
+
+struct k_work_q;
+/* The work queue for everything slow in live mode (live.c explains why). */
+extern struct k_work_q panim_live_queue;
+/* Scratch space for work on panim_live_queue, which runs one item at a time: a blob, or a frame
+ * that carries a status byte and a blob (wire.h). Nothing may keep data here between items. */
+#define PANIM_LIVE_SCRATCH (PANIM_LIVE_BLOB_MAX + 1 + 7)
+extern uint8_t panim_live_scratch[PANIM_LIVE_SCRATCH];
 
 /* Call once, from the display thread, after the first panim_live_take(). Starts the transports. */
 void panim_live_start(void);
@@ -27,12 +34,9 @@ void panim_live_offer(const uint8_t *blob, uint16_t len);
 size_t panim_live_latest(uint8_t *out);
 
 /* Stores the newest design (`keep`), or forgets the stored one. Skips a write that would not
- * change the flash. Returns 0, -EBUSY within PANIM_LIVE_STORE_INTERVAL_MS of the previous write,
- * or another error. System work queue only. */
+ * change the flash. Returns 0, -EBUSY when the write budget (limit.h) is spent, or another
+ * error. panim_live_queue only. */
 int panim_live_write(bool keep);
-
-/* Length and CRC of a blob in one value, 0 for an empty blob: tells designs apart cheaply. */
-uint32_t panim_live_signature(const uint8_t *blob, size_t len);
 
 /* The USB serial transport (live_usb.c). */
 void panim_live_usb_start(void);
@@ -45,4 +49,4 @@ bool panim_relay_offer(const uint8_t *blob, uint16_t len);
 size_t panim_relay_latest(uint8_t *out);
 int panim_relay_write(bool keep); /* as panim_live_write(), for the peer's design */
 bool panim_relay_connected(void);
-int panim_relay_bootloader(void); /* system work queue only */
+int panim_relay_bootloader(void); /* panim_live_queue only */

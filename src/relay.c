@@ -75,3 +75,13 @@ int panim_relay_feed(struct panim_relay_rx *rx, const struct panim_relay_message
     rx->state = panim_crc16(0xFFFF, rx->blob, rx->len) == rx->crc ? DONE : IDLE;
     return rx->state == DONE;
 }
+
+uint32_t panim_relay_pace(struct panim_relay_pacer *pacer, uint32_t took_ms) {
+    if (took_ms < PANIM_RELAY_SLOW_MS) {
+        pacer->strikes = 0;
+        return PANIM_RELAY_MESSAGE_MS;
+    }
+    if (++pacer->strikes < PANIM_RELAY_STRIKES) return PANIM_RELAY_BACKOFF_MS;
+    pacer->strikes = 0;
+    return PANIM_RELAY_PAUSE_MS;
+}
