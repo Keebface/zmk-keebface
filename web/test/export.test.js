@@ -1051,6 +1051,11 @@ describe('local build', () => {
     assert.ok(buildLocal.includes('  --docker) e=$(engine) || nothing; container "$e" ;;'))
   })
 
+  it('refuses build.yaml values with .., and file names from anything but letters, digits, _ and -', () => {
+    assert.ok(buildLocal.includes("valid() { case $1 in '' | *..* | "))
+    assert.ok(buildLocal.includes('    case $name in *[!A-Za-z0-9_-]*) echo'))
+  })
+
   it('says what is missing and the two ways to get it', () => {
     assert.ok(buildLocal.includes('setup=' + nativeSetup + '\n'))
     assert.match(buildLocal, /install Docker Desktop \(https:\/\/www\.docker\.com\) or Podman/)

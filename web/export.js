@@ -84,7 +84,8 @@ build() {
 
   # build.yaml as Keebface Studio writes it: a "- board:" line per build, then "shield:" and an optional
   # "snippet:". Other keys are ignored. Only values made of the characters of ZMK board, shield and
-  # snippet names are taken, so nothing from the file runs as shell code.
+  # snippet names are taken, so nothing from the file runs as shell code. This does not make a folder
+  # from someone else safe to build: west.yml and the config decide what code the build runs.
   board='' shield='' snippet=''
   while IFS= read -r line || [ -n "$line" ]; do
     line=$(printf '%s' "$line" | tr -d '\\r')
@@ -113,6 +114,7 @@ build() {
   while IFS=$tab read -r board shield snippet; do
     # Named after the first shield of the entry, the keyboard half.
     name=\${shield%% *}
+    case $name in *[!A-Za-z0-9_-]*) echo "build.yaml: unexpected shield '$name'" >&2; exit 1 ;; esac
     dir=$cache/build/$name
     set -- -b "$board"
     [ -z "$snippet" ] || set -- "$@" -S "$snippet"
@@ -130,7 +132,8 @@ build() {
   done < "$cache/builds.tsv"
 }
 
-valid() { case $1 in '' | *[!A-Za-z0-9_@/.\\ -]*) return 1 ;; esac; }
+# No '..' either, so that a file name made from a shield cannot point outside firmware/ or build-cache/.
+valid() { case $1 in '' | *..* | *[!A-Za-z0-9_@/.\\ -]*) return 1 ;; esac; }
 entry() {
   for value in "$board" "$shield" \${snippet:+"$snippet"}; do
     valid "$value" || { echo "build.yaml: unexpected value '$value'" >&2; exit 1; }
