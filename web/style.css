@@ -349,6 +349,36 @@ details ol{margin:0;padding-left:20px;color:var(--dim);line-height:1.55}
 dialog h2[tabindex]:focus{outline:none}
 #flash-status{color:var(--text)}
 
+/* Get firmware chooser: one card per way, the same facts on the same row, so they compare side by side. */
+dialog.routes{width:min(1120px,94vw)}
+.routes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(230px,100%),1fr));gap:0 12px}
+.route{display:grid;grid-row:span 7;grid-template-rows:subgrid;row-gap:10px;margin-bottom:12px;padding:16px 16px 14px;min-width:0;
+ background:var(--panel-2);border:1px solid var(--surface0)}
+.route h3{align-self:start;display:flex;flex-wrap:wrap;align-items:center;gap:8px;font:700 15px var(--title);letter-spacing:.05em;color:var(--text)}
+.route .what{color:var(--text)}
+.routes code,.help code{font:12px var(--mono);white-space:nowrap;color:var(--text)}
+.route .fact{font-size:13px;line-height:1.5;padding-top:8px;border-top:1px solid var(--surface0)}
+.fact .label{display:block;margin-bottom:2px;font:10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--overlay)}
+/* The keymap row carries the trade-off: replaced (warn) or kept (ok). */
+.fact.replaces .label{color:var(--warn)}
+.fact.keeps .label{color:var(--ok)}
+.route-actions{display:flex;flex-wrap:wrap;gap:8px;align-self:end}
+.route-actions button{flex:1 1 auto;white-space:normal;line-height:1.2}
+/* A link into Help: reads as a link, inline in the text. */
+button.ask{--b:transparent;display:inline;min-height:0;padding:0;border:0;font:inherit;color:var(--lavender);white-space:normal;text-align:left;
+ text-decoration:underline dotted;text-underline-offset:3px}
+button.ask:hover:enabled{--f:transparent;color:var(--text)}
+/* Help: its own dialog above the modal; the text scrolls, the title and Close stay. */
+#helpbox{width:min(640px,94vw);max-height:88dvh;padding:0;overflow:hidden}
+#helpbox form{max-height:88dvh;grid-template-rows:auto minmax(0,1fr) auto;gap:0}
+#helpbox h2{padding:24px 26px 14px}
+#helpbox .row{padding:14px 26px 22px;border-top:1px solid var(--surface0)}
+.help{overflow:auto;padding:0 26px 18px;display:grid;gap:22px;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.help-section{display:grid;gap:10px}
+.help-item{display:grid;gap:3px;padding:4px 8px;margin:0 -8px;scroll-margin-top:8px}
+.help-item b{font-weight:400;color:var(--text)}
+.help-item:focus{outline:none;background:color-mix(in srgb,var(--lavender) 9%,transparent)}
+
 #toast{position:fixed;inset:auto auto 52px 50%;margin:0;transform:translateX(-50%);padding:11px 18px 11px 16px;font:12px var(--mono);color:var(--text);z-index:8;
  background:var(--panel-2);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:1px}
 
@@ -369,6 +399,7 @@ dialog h2[tabindex]:focus{outline:none}
  .actions{flex-basis:100%}.actions button{flex:1 0 auto}
  main{grid-template-columns:46% 54%}#catalog{grid-template-columns:1fr}.brand{font-size:0;border:none}.project input{font-size:12px}.tabs{gap:2px}.tabs button{padding:3px;font-size:11px}aside{padding:12px 8px}.fields{gap:4px}.fields label{padding-left:6px}.fields input{padding:8px;margin-left:6px}.heading .thumb{display:none}.heading b{font-size:14px}#signals,footer #size{display:none}header button{padding:7px;font-size:12px}header button.primary{font-size:11px}.device-title{flex-wrap:wrap;justify-content:center;gap:4px}.device-title small{font-size:9px}.preset{font-size:9px}.frame{padding:9px}.device{gap:16px}#pair{gap:12px;padding:10px}.tools{gap:0}
  .screen:before{bottom:calc(100% + 13px)}#pair:after{display:none}
+ dialog{padding:20px 16px}.route{padding:14px 12px 12px}#helpbox h2{padding:20px 16px 12px}.help{padding:0 16px 16px}#helpbox .row{padding:12px 16px 18px}
 }
 @media(prefers-reduced-motion:reduce){
  *,*:before,*:after{animation:none!important;transition:none!important}
