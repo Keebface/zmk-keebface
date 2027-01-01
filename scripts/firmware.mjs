@@ -17,6 +17,8 @@ import {editorModel, presets} from '../web/model.js'
 // A repository keymap or the user's own keymap needs files from the user, so neither can be prebuilt.
 const keymaps = ['default', 'miryoku']
 const halves = ['left', 'right']
+/** Every variant is built with ZMK Studio, so its keys can change without another build. */
+export const prebuiltStudio = true
 const slug = text => text.toLowerCase().replace(/[^a-z0-9]+/g, '_')
 
 /** File names without extension; CI names its .uf2 files with them and the manifest points at them. */
@@ -68,23 +70,26 @@ export function prebuilt(widgets, effects, hardware) {
 
   /**
    * The Studio's default design on the variant's hardware, as the display dialog resizes it. Live mode
-   * is on, so the owner of the keyboard changes the design from the Studio without another build.
+   * and ZMK Studio are on, so the owner of the keyboard changes the design and the keys without another build.
    */
   function design({keyboard, controller, display, keymap}) {
     const doc = model.initial()
     for (const side of doc.sides) model.fit(side, ...presets[display])
     doc.name = find('keyboards', keyboard).name + ', ' + display
-    Object.assign(doc.build, {keyboard, controller, keymap, live:true})
+    Object.assign(doc.build, {keyboard, controller, keymap, live:true, studio:prebuiltStudio})
     return model.validate(doc)
   }
 
-  /** The board and shields of each half, read from the exported build.yaml so the shield logic stays in one place. */
-  const targets = (id, folder) => [...folder['build.yaml'].matchAll(/- board: (.+)\n +shield: (.+)/g)]
-    .map(([, board, shield], n) => ({name:halfName(id, n), board, shield}))
+  /**
+   * The board, shields and snippet (or '') of each half, read from the exported build.yaml so the shield
+   * and snippet logic stays in one place.
+   */
+  const targets = (id, folder) => [...folder['build.yaml'].matchAll(/- board: (.+)\n +shield: (.+)\n(?: +snippet: (.+)\n)?/g)]
+    .map(([, board, shield, snippet = ''], n) => ({name:halfName(id, n), board, shield, snippet}))
 
   /**
    * Every file scripts/build-firmware.sh needs, keyed by path: each variant's exported folder plus
-   * targets.tsv (name, board and shields per build, tab-separated), west.yml for the one west workspace
+   * targets.tsv (name, board, shields and snippet per build, tab-separated; the snippet may be empty), west.yml for the one west workspace
    * all variants share, and matrix.json with the variant ids for CI. Builds are those of outputs().
    */
   function configs(variants) {
@@ -98,10 +103,10 @@ export function prebuilt(widgets, effects, hardware) {
       const folder = files(design(variant))
       const builds = targets(variant.id, folder)
       if (built[variant.id].includes(resetName(variant.controller) + '.uf2')) {
-        builds.push({name:resetName(variant.controller), board:find('controllers', variant.controller).board, shield:'settings_reset'})
+        builds.push({name:resetName(variant.controller), board:find('controllers', variant.controller).board, shield:'settings_reset', snippet:''})
       }
       for (const [path, text] of Object.entries(folder)) out[variant.id + '/' + path] = text
-      out[variant.id + '/targets.tsv'] = builds.map(b => [b.name, b.board, b.shield].join('\t') + '\n').join('')
+      out[variant.id + '/targets.tsv'] = builds.map(b => [b.name, b.board, b.shield, b.snippet].join('\t') + '\n').join('')
     }
     out['matrix.json'] = JSON.stringify({variant:variants.map(v => v.id)}) + '\n'
     return out
@@ -149,7 +154,7 @@ export function manifest(variants, hardware, {module, zephyr}, file) {
     zephyr,
     module,
     variants: variants.map(({id, keyboard, controller, display, keymap}) => ({id, keyboard, controller, display, keymap,
-      halves:Object.fromEntries(halves.map((half, n) => [half, entry(halfName(id, n))]))})),
+      studio:prebuiltStudio, halves:Object.fromEntries(halves.map((half, n) => [half, entry(halfName(id, n))]))})),
     settingsReset: Object.fromEntries([...new Set(variants.map(v => v.controller))].map(c => [c, entry(resetName(c))])),
   }
 }

@@ -63,19 +63,66 @@ when something goes wrong. The texts are in [`web/help.js`](web/help.js).
    preview only.
 4. Save design downloads the design as JSON. Open loads it again.
 5. Get firmware opens the flash wizard (see below). Its **Export a
-   zmk-config** button opens the export, which has two modes. **New repository** shows the generated
+   zmk-config** button opens the export, which has three modes. **New repository** shows the generated
    files: choose keyboard, controller and keymap, then download
    `zmk-config.zip`. **Add to my zmk-config** is for a zmk-config you already
    build from, with your own keymap: it lists what to add, each with a Copy
-   button (see below).
+   button (see below). **Add to my Miryoku fork** does the same for a fork of
+   `manna-harbour/miryoku_zmk` that builds with Miryoku's own workflow (see
+   below).
 6. Upload the contents of the zip, including the hidden `.github` folder, to a
    new GitHub repository. GitHub Actions builds one `.uf2` file per half. The
-   README inside the zip lists the remaining steps.
+   README inside the zip lists the remaining steps. Or build on your own
+   computer with `sh build-local.sh` (see below).
 
 The zip contains `build.yaml`, `config/west.yml`, a shared `.conf` file, one
 `.conf` file per half, a `.keymap` file (except for the stock keymap), an
 `.overlay` file for the central half when live mode is on (both halves are
-then live), the build workflow and `design.json`.
+then live), the build workflow, `build-local.sh`, a `.gitignore` for the
+local build's folders and `design.json`.
+
+**Change keys with ZMK Studio**, off by default, builds the central half
+with [ZMK Studio](https://zmk.dev/docs/features/studio): the export adds
+`snippet: studio-rpc-usb-uart` to the central half's entry in `build.yaml`
+and `CONFIG_ZMK_STUDIO=y` to the shared `.conf` file. The stock keymap and
+the generated Miryoku keymap have no `&studio_unlock` key, so for them the
+export also sets `CONFIG_ZMK_STUDIO_LOCKING=n`: anyone who can reach the
+keyboard over USB, or over Bluetooth once paired, can then change its keys.
+A keymap of your own keeps ZMK's lock; the README in the zip says what to
+add. With live mode on as well, the central half has two USB serial ports
+with the same name, one for ZMK Studio and one for live mode. Picking the
+wrong one in the browser does no harm: connect again and pick the other
+one. ZMK Studio costs about 25 KB of flash and 14 KB of RAM on the central
+half (Corne, nice!view, nice!nano v2, with live mode). It builds, but has
+not run on a keyboard next to live mode yet.
+
+**Build on your computer.** `build-local.sh` in the zip builds the firmware
+without GitHub (on Windows: in WSL). It picks one of two ways by itself:
+with a ZMK build environment already on the computer (`west`, `cmake` and
+`ninja` on `PATH`; `dtc` is optional, ZMK's own build container has none,
+and a missing Zephyr toolchain is left to `west build` to report) it builds
+directly; otherwise, with `docker` or
+`podman` present, it runs the same build in ZMK's build container (the image
+the Pages workflow pins). With neither it says what is missing and links
+[ZMK's native setup](https://zmk.dev/docs/development/local-toolchain/setup/native)
+and Docker. `--native` and `--docker` choose explicitly. Both ways run one
+`build` function: it creates a west workspace in `build-cache/` inside the
+unzipped folder, builds every entry of the folder's `build.yaml` and writes
+`firmware/<shield>.uf2` per half, for example `firmware/corne_left.uf2`.
+
+Measured on an Apple M3 (Docker Desktop, 6 CPUs) for a Corne with nice!view,
+live mode and ZMK Studio. The container is a 0.7 GB download (3 GB on disk).
+The first run downloaded about 350 MB of ZMK and Zephyr into a 3.1 GB
+`build-cache/` and took 9 minutes through Docker, with the container already
+present. A run with nothing changed took 3 to 4 seconds; after a change to
+both `.conf` files, 78 seconds to 7 minutes over four runs, nearly all of it
+compiler cache hits: the build reads its files through Docker Desktop's
+shared folder on macOS. The native way was run for real inside the build
+container, a Linux environment with `west` (the script found it by
+itself): 9 minutes for the first run, 3 seconds for an unchanged one, same
+firmware sizes. It has not run on macOS, which had no `west`, `ninja` or
+`dtc`, and Podman has not been tried. Delete `build-cache/`
+to free the space.
 
 **Add to my zmk-config** shows, with a note on where each goes:
 
@@ -85,13 +132,39 @@ then live), the build workflow and `design.json`.
 - the lines for the shared `.conf` file and for the `.conf` file of each half,
   the same as in the zip;
 - the live-mode overlay, when live mode is on;
-- `build.yaml`, to compare the board and shields of each half with yours.
+- `build.yaml`, to compare the board and shields of each half with yours;
+  with ZMK Studio on, the central half's entry has the snippet, and the
+  shared `.conf` lines turn ZMK Studio on but keep its lock, as the keymap
+  is yours.
 
 File names use the ZMK shield, not the keyboard: Corne 5 and Corne 6 both use
 `config/corne.conf`, `config/corne_left.conf` and so on. The pieces leave your
 keymap alone. Copy uses the browser's Clipboard API; where it is not
 available (a page not served over HTTPS or from localhost), the text is
 selected so that you can copy it by hand.
+
+**Add to my Miryoku fork** lists, each with a note and a Copy button:
+
+- `.github/workflows/build-keebface.yml`, a new workflow that calls the
+  fork's `.github/workflows/main.yml` once per half, with the board, the
+  shields, this module in Miryoku's `owner/repo/ref` form, ZMK `main`, and
+  the settings of each half in `kconfig`. It runs from the Actions tab
+  (`workflow_dispatch`) with a read-only token;
+- the one required change in Miryoku's `main.yml`: board ids on ZMK main
+  contain `/` (`nice_nano//zmk`), which artifact names do not allow, so
+  ``run_name=`echo $run_name | tr ' ' '-'` `` becomes
+  ``run_name=`echo $run_name | tr ' /' '--'` ``;
+- the lines for `config/<shield>.conf`, with `CONFIG_ZMK_POINTING=y` for
+  Miryoku's mouse layer;
+- the `kconfig` block of each half again, to replace after a design change;
+- the live-mode overlay, when live mode is on.
+
+Miryoku's workflow clones modules with `git clone -b`, which takes a branch
+or tag but not a commit, so this route builds the module at the head of
+`main`, not at the commit the published Studio pins. It has no input for a
+snippet either, so ZMK Studio is not available through this route. The
+route is generated from a working fork, but the generated workflow itself
+has not been run.
 
 The designer does not build firmware itself. A one-click build from the web
 page is a possible later addition.
@@ -203,11 +276,14 @@ flash you change the design from the editor over USB without another build.
 |-----------|------------|-----------------------|--------|
 | Corne 5, Corne 6, Lily58 | nice!nano v2 | nice!view or 128 × 32 OLED | Stock keymap or Miryoku (upstream defaults) |
 
-Every variant has a `.uf2` file per half; the left half is central. ZMK's
+Every variant has a `.uf2` file per half; the left half is central. Every
+variant is also built with ZMK Studio, with its lock off (see above), so
+its keys change at [zmk.studio](https://zmk.studio) without another build.
+ZMK's
 `settings_reset` firmware is built once per controller, to clear the pairing
 when the halves do not find each other after a flash. For a custom keymap,
-Miryoku options or a fork, other hardware or live mode off, use the export
-route above.
+Miryoku options or a fork, other hardware, or live mode or ZMK Studio off,
+use the export route above.
 
 The variants are listed in
 [`scripts/firmware-variants.json`](scripts/firmware-variants.json). Each line
@@ -232,7 +308,8 @@ compiler cache in `tmp/ccache/` and one build folder per file.
 `firmware/index.json` describes the files; paths are relative to it. `zmk`,
 `zephyr` and `module` are the commits the files were built from (ZMK takes
 Zephyr from a branch, so the build records the commit it used), and
-`sha256` is the hex SHA-256 of each file:
+`sha256` is the hex SHA-256 of each file. `studio` says whether the variant
+has ZMK Studio; a list without it, from before ZMK Studio, reads as without:
 
 ```json
 {
@@ -244,6 +321,7 @@ Zephyr from a branch, so the build records the commit it used), and
     {
       "id": "corne-nice_nano_v2-nice_view-miryoku",
       "keyboard": "corne", "controller": "nice_nano_v2", "display": "nice!view", "keymap": "miryoku",
+      "studio": true,
       "halves": {
         "left": {"path": "corne-nice_nano_v2-nice_view-miryoku-left.uf2", "size": 769536, "sha256": "<hex>"},
         "right": {"path": "corne-nice_nano_v2-nice_view-miryoku-right.uf2", "size": 606720, "sha256": "<hex>"}

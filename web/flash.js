@@ -48,12 +48,14 @@ export function readManifest(json, hardware) {
   const known = (list, id) => hardware[list].some(entry => entry.id === id)
   const variants = json.variants.flatMap(v => {
     if (!object(v) || !object(v.halves) || ![v.id, v.keyboard, v.controller, v.display, v.keymap].every(
-      value => typeof value === 'string' && safeId.test(value))) throw Error('bad variant')
+      value => typeof value === 'string' && safeId.test(value)) ||
+      // `studio` (built with ZMK Studio) is absent from lists written before it existed: absent means without.
+      (v.studio !== undefined && typeof v.studio !== 'boolean')) throw Error('bad variant')
     const files = Object.fromEntries(halves.map(half => [half, file(v.halves[half])]))
     const usable = known('keyboards', v.keyboard) && known('controllers', v.controller) &&
       Object.hasOwn(hardware.displays, v.display) && prebuiltKeymaps.includes(v.keymap)
     return usable ? [{id:v.id, keyboard:v.keyboard, controller:v.controller, display:v.display, keymap:v.keymap,
-      halves:files}] : []
+      studio:v.studio === true, halves:files}] : []
   })
   const settingsReset = Object.fromEntries(Object.entries(json.settingsReset ?? {})
     .filter(([controller]) => known('controllers', controller)).map(([controller, entry]) => [controller, file(entry)]))

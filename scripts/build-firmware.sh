@@ -56,16 +56,18 @@ west list -f '{name} {sha}' "${projects[@]}" > "$out/revisions.txt"
 for variant in "$@"; do
   # The generated Miryoku keymap includes ../miryoku_zmk, relative to the config folder.
   ln -sfn "$workspace/miryoku_zmk" "$configs/$variant/miryoku_zmk"
-  while IFS=$'\t' read -r name board shield; do
+  # The snippet column is empty for a build without one, such as settings_reset.
+  while IFS=$'\t' read -r name board shield snippet; do
     echo "::group::$name"
     dir=$out/build/$name
-    args=(-b "$board" -- -DSHIELD="$shield" -DZMK_CONFIG="$configs/$variant/config" -DZMK_EXTRA_MODULES="$repo")
+    args=(-b "$board" ${snippet:+-S "$snippet"} -- -DSHIELD="$shield" -DZMK_CONFIG="$configs/$variant/config" -DZMK_EXTRA_MODULES="$repo")
     # CMake runs again only when the arguments changed; ninja itself reconfigures when a .conf,
     # overlay or keymap file changed. Passing the arguments every time would reconfigure every time.
     if [ -f "$dir/build.ninja" ] && [ "$(cat "$dir/keebface-args" 2>/dev/null)" = "${args[*]}" ]; then
       west build -d "$dir"
     else
-      west build -s zmk/app -d "$dir" "${args[@]}"
+      # New arguments start over: a snippet added to or removed from an existing build is not reliably picked up.
+      west build -p always -s zmk/app -d "$dir" "${args[@]}"
       echo "${args[*]}" > "$dir/keebface-args"
     fi
     cp "$dir/zephyr/zmk.uf2" "$out/$name.uf2"
