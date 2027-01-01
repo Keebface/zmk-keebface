@@ -655,3 +655,8 @@ and rotation. Shared geometry helpers are in [drawing.h](src/effects/drawing.h).
 provided. Add a Kconfig choice entry and a CMake line, and send a PR.
 
 Frame-based (precomputed bitmap) playback is planned.
+
+## Support
+
+Keebface is free and open source, and stays that way. If you enjoy it and
+want to say thanks, you can leave a tip on [Ko-fi](https://ko-fi.com/keebface).
