@@ -29,6 +29,10 @@ const liveOverlay = `/ { chosen { panim,live-uart = &panim_live_uart; }; };
 export const studioSnippet = 'studio-rpc-usb-uart'
 /** The keymaps this exporter writes itself. They have no &studio_unlock key, so ZMK Studio's lock stays off. */
 const generatedKeymaps = ['default', 'miryoku']
+/** ZMK's documentation for setting up its build tools without a container. */
+export const nativeSetup = 'https://zmk.dev/docs/development/local-toolchain/setup/native'
+/** ZMK's build container for build-local.sh, pinned as in .github/workflows/pages.yml (a test keeps them equal). */
+export const buildImage = 'zmkfirmware/zmk-build-arm:4.1@sha256:edb1c953438c6f720ddb79c3762f3972013b7fbbaf4fff3592fc869983e7afc5'
 
 /** Labels of the Miryoku options set away from their default while a fork is the Miryoku source. */
 export const forkOverrides = ({keymap, fork, miryoku}) => keymap === 'miryoku' && fork.repo
@@ -45,6 +49,137 @@ export const markdownText = text => text
   .replace(/[\\`*_{}\[\]()#+!|~]/g, c => '\\' + c)
   .replace(/:(?=\/\/)/g, '\\:').replace(/www(?=\.)/gi, www => www + '\\')
 
+
+// The exported folder's own build script. It cannot use this repository's scripts: the folder is all the user
+// has. It reads the builds from build.yaml, so the two never disagree, and takes only values made of the
+// characters that ZMK board, shield and snippet names use, so nothing from the file runs as shell code.
+export const buildLocal = `#!/bin/sh
+# Builds the firmware of this folder on your own computer, without GitHub.
+#
+#   sh build-local.sh            uses your ZMK build environment if you have one, else Docker or Podman
+#   sh build-local.sh --native   uses your ZMK build environment (west, cmake, ninja, a Zephyr toolchain)
+#   sh build-local.sh --docker   uses ZMK's build container through Docker or Podman
+#
+# The first run downloads ZMK and Zephyr into build-cache/ in this folder; later runs reuse them and a
+# compiler cache. The .uf2 files land in firmware/, one per entry of build.yaml. Delete build-cache/
+# to free the space or to start over.
+set -eu
+
+# ZMK's build container, pinned to the image Keebface Studio builds its own firmware with.
+image=${buildImage}
+here=$(cd "$(dirname "$0")" && pwd)
+setup=${nativeSetup}
+
+# The build itself, the same for both ways: $1 is this folder as the build sees it.
+build() {
+  root=$1
+  cache=$root/build-cache
+  workspace=$cache/workspace
+  export CCACHE_DIR="$cache/ccache"
+  # ccache refuses to cache a compile with -specs=picolibc.specs; the spec is the same in every build.
+  export CCACHE_IGNOREOPTIONS='-specs=*'
+  # The folder can belong to another user than the build's (a container): let git work in it all the same.
+  export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0='*'
+  mkdir -p "$workspace" "$CCACHE_DIR" "$root/firmware"
+
+  # build.yaml as Keebface Studio writes it: a "- board:" line per build, then "shield:" and an optional
+  # "snippet:". Other keys are ignored. Only values made of the characters of ZMK board, shield and
+  # snippet names are taken, so nothing from the file runs as shell code.
+  board='' shield='' snippet=''
+  while IFS= read -r line || [ -n "$line" ]; do
+    line=$(printf '%s' "$line" | tr -d '\\r')
+    case $line in
+      *'- board: '*) [ -z "$board" ] || entry; board=\${line#*board: } shield='' snippet='' ;;
+      *' shield: '*) shield=\${line#*shield: } ;;
+      *' snippet: '*) snippet=\${line#*snippet: } ;;
+    esac
+  done < "$root/build.yaml" > "$cache/builds.tsv"
+  [ -z "$board" ] || entry >> "$cache/builds.tsv"
+
+  # The workspace gets a copy of config/, fresh on every run, with the times kept so that only changed
+  # files rebuild. A Miryoku keymap includes ../miryoku_zmk, which west checks out next to that copy.
+  rm -rf "$workspace/config"
+  cp -Rp "$root/config" "$workspace/config"
+  cd "$workspace"
+  [ -d .west ] || west init -l config
+  # A stamp records the last complete update: an interrupted one runs again, an unchanged one is skipped.
+  if ! cmp -s config/west.yml .west/updated.yml; then
+    west update --fetch-opt=--filter=tree:0 < /dev/null
+    cp config/west.yml .west/updated.yml
+  fi
+  west zephyr-export > /dev/null
+
+  tab=$(printf '\\t')
+  while IFS=$tab read -r board shield snippet; do
+    # Named after the first shield of the entry, the keyboard half.
+    name=\${shield%% *}
+    dir=$cache/build/$name
+    set -- -b "$board"
+    [ -z "$snippet" ] || set -- "$@" -S "$snippet"
+    set -- "$@" -- -DSHIELD="$shield" -DZMK_CONFIG="$workspace/config"
+    echo "== Building $name"
+    # With unchanged arguments ninja rebuilds only what changed; new arguments start the build over.
+    if [ -f "$dir/build.ninja" ] && [ "$(cat "$dir/keebface-args" 2> /dev/null)" = "$*" ]; then
+      west build -d "$dir" < /dev/null
+    else
+      west build -p always -s zmk/app -d "$dir" "$@" < /dev/null
+      echo "$*" > "$dir/keebface-args"
+    fi
+    cp "$dir/zephyr/zmk.uf2" "$root/firmware/$name.uf2"
+    echo "== firmware/$name.uf2"
+  done < "$cache/builds.tsv"
+}
+
+valid() { case $1 in '' | *[!A-Za-z0-9_@/.\\ -]*) return 1 ;; esac; }
+entry() {
+  for value in "$board" "$shield" \${snippet:+"$snippet"}; do
+    valid "$value" || { echo "build.yaml: unexpected value '$value'" >&2; exit 1; }
+  done
+  printf '%s\\t%s\\t%s\\n' "$board" "$shield" "$snippet"
+}
+
+# A ZMK build environment has these tools. dtc is optional (ZMK's own build container has none), and a
+# missing Zephyr toolchain is left to west build to report.
+native() {
+  missing=''
+  for tool in west cmake ninja; do command -v "$tool" > /dev/null 2>&1 || missing="$missing $tool"; done
+  [ -z "$missing" ]
+}
+engine() {
+  if command -v docker > /dev/null 2>&1; then echo docker
+  elif command -v podman > /dev/null 2>&1; then echo podman
+  else return 1
+  fi
+}
+container() {
+  # Run as you, so that the files the build writes belong to you. The container runs this script again
+  # with --inside, which builds with this folder at /keebface.
+  case $1 in
+    docker) set -- docker run --rm --user "$(id -u):$(id -g)" ;;
+    podman) set -- podman run --rm --userns=keep-id ;;
+  esac
+  echo "== Building in ZMK's build container ($1)"
+  exec "$@" -e HOME=/tmp -v "$here:/keebface" -w /keebface "$image" sh /keebface/build-local.sh --inside
+}
+nothing() {
+  echo "This script needs a ZMK build environment or Docker. Either:" >&2
+  echo "  - install Docker Desktop (https://www.docker.com) or Podman, and run it again; or" >&2
+  echo "  - set up ZMK's build tools on this computer: $setup" >&2
+  [ -z "\${missing:-}" ] || echo "Not found on this computer:$missing" >&2
+  exit 1
+}
+
+case \${1:-} in
+  --inside) build /keebface ;;
+  --native) native || nothing; echo "== Building with the ZMK build environment on this computer"; build "$here" ;;
+  --docker) e=$(engine) || nothing; container "$e" ;;
+  '') if native; then echo "== Building with the ZMK build environment on this computer"; build "$here"
+      elif e=$(engine); then container "$e"
+      else nothing
+      fi ;;
+  *) echo "Usage: sh build-local.sh [--native | --docker]" >&2; exit 2 ;;
+esac
+`
 
 export function exporter(widgets, hardware) {
   const find = (list, id) => hardware[list].find(entry => entry.id === id)
@@ -278,6 +413,22 @@ ${doc.build.live ? '3. The keyboard shows two serial ports with the same name: o
 ${lockText(doc.build)}
 `
 
+  // Times measured on a Corne export with Docker Desktop on an Apple M3, see the README of the repository.
+  const localReadme = doc => `
+## Build on your computer
+
+This builds the firmware without GitHub. Unzip this folder anywhere you like, for example in Documents, open a terminal in it and run \`sh build-local.sh\`. On Windows, run it in WSL.
+
+- **You already have a ZMK build environment** (west, cmake, ninja and a Zephyr toolchain, as after ZMK's native setup): there is nothing to install. The script finds it and builds with it.
+- **You do not:** install Docker Desktop or Podman, which is the least work. The script then builds in ZMK's build container, a 0.7 GB download. Or set up ZMK's build tools yourself: ${nativeSetup}
+
+When you have both, \`sh build-local.sh --native\` or \`sh build-local.sh --docker\` picks one.
+
+The first run downloads ZMK and Zephyr, about 350 MB, into \`build-cache\` in this folder, which then takes 3 GB. On a recent Mac with Docker it took about 10 minutes. Later runs reuse the downloads: a few seconds when nothing changed, 1 to 7 minutes after a change to the files in \`config\`.
+
+The firmware appears in the \`firmware\` folder: \`${shield(doc.build)}_left.uf2\` and \`${shield(doc.build)}_right.uf2\`. Put each half in bootloader mode (double-tap reset) and copy its \`.uf2\` file to the drive that appears. Delete \`build-cache\` to free the space; the next run downloads everything again.
+`
+
   function readme(doc) {
     const {build} = doc
     return `# ${markdownText(doc.name)}
@@ -296,7 +447,7 @@ ZMK configuration generated by Keebface Studio.
 4. Put each half in bootloader mode (double-tap reset) and copy its \`.uf2\` file to the drive that appears.
 
 Reopen \`design.json\` in the designer to change the layout later.
-${build.live ? liveReadme(doc) : ''}${build.studio ? studioReadme(doc) : ''}${warnings(doc).length ? '\n## Check before building\n\n' + warnings(doc).map(w => '- ' + markdownText(w)).join('\n') + '\n' : ''}`
+${localReadme(doc)}${build.live ? liveReadme(doc) : ''}${build.studio ? studioReadme(doc) : ''}${warnings(doc).length ? '\n## Check before building\n\n' + warnings(doc).map(w => '- ' + markdownText(w)).join('\n') + '\n' : ''}`
   }
 
   /** Every file of the zmk-config folder, keyed by path, in the order the export dialog lists them. */
@@ -316,6 +467,9 @@ ${build.live ? liveReadme(doc) : ''}${build.studio ? studioReadme(doc) : ''}${wa
       '.github/workflows/build.yml': workflow(),
       'README.md': readme(doc),
       'design.json': JSON.stringify(shareable(doc),null,2) + '\n',
+      'build-local.sh': buildLocal,
+      // Keeps the local build's downloads and output out of the repository.
+      '.gitignore': '/build-cache/\n/firmware/\n',
     }
   }
 

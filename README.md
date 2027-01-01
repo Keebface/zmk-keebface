@@ -49,12 +49,14 @@ keymap editor of ZMK, and it is not affiliated with ZMK.
    button (see below).
 6. Upload the contents of the zip, including the hidden `.github` folder, to a
    new GitHub repository. GitHub Actions builds one `.uf2` file per half. The
-   README inside the zip lists the remaining steps.
+   README inside the zip lists the remaining steps. Or build on your own
+   computer with `sh build-local.sh` (see below).
 
 The zip contains `build.yaml`, `config/west.yml`, a shared `.conf` file, one
 `.conf` file per half, a `.keymap` file (except for the stock keymap), an
 `.overlay` file for the central half when live mode is on (both halves are
-then live), the build workflow and `design.json`.
+then live), the build workflow, `build-local.sh`, a `.gitignore` for the
+local build's folders and `design.json`.
 
 **Change keys with ZMK Studio**, off by default, builds the central half
 with [ZMK Studio](https://zmk.dev/docs/features/studio): the export adds
@@ -70,6 +72,34 @@ wrong one in the browser does no harm: connect again and pick the other
 one. ZMK Studio costs about 25 KB of flash and 14 KB of RAM on the central
 half (Corne, nice!view, nice!nano v2, with live mode). It builds, but has
 not run on a keyboard next to live mode yet.
+
+**Build on your computer.** `build-local.sh` in the zip builds the firmware
+without GitHub (on Windows: in WSL). It picks one of two ways by itself:
+with a ZMK build environment already on the computer (`west`, `cmake` and
+`ninja` on `PATH`; `dtc` is optional, ZMK's own build container has none,
+and a missing Zephyr toolchain is left to `west build` to report) it builds
+directly; otherwise, with `docker` or
+`podman` present, it runs the same build in ZMK's build container (the image
+the Pages workflow pins). With neither it says what is missing and links
+[ZMK's native setup](https://zmk.dev/docs/development/local-toolchain/setup/native)
+and Docker. `--native` and `--docker` choose explicitly. Both ways run one
+`build` function: it creates a west workspace in `build-cache/` inside the
+unzipped folder, builds every entry of the folder's `build.yaml` and writes
+`firmware/<shield>.uf2` per half, for example `firmware/corne_left.uf2`.
+
+Measured on an Apple M3 (Docker Desktop, 6 CPUs) for a Corne with nice!view,
+live mode and ZMK Studio. The container is a 0.7 GB download (3 GB on disk).
+The first run downloaded about 350 MB of ZMK and Zephyr into a 3.1 GB
+`build-cache/` and took 9 minutes through Docker, with the container already
+present. A run with nothing changed took 3 to 4 seconds; after a change to
+both `.conf` files, 78 seconds to 7 minutes over four runs, nearly all of it
+compiler cache hits: the build reads its files through Docker Desktop's
+shared folder on macOS. The native way was run for real inside the build
+container, a Linux environment with `west` (the script found it by
+itself): 9 minutes for the first run, 3 seconds for an unchanged one, same
+firmware sizes. It has not run on macOS, which had no `west`, `ninja` or
+`dtc`, and Podman has not been tried. Delete `build-cache/`
+to free the space.
 
 **Add to my zmk-config** shows, with a note on where each goes:
 

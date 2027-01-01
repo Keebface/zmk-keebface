@@ -1,6 +1,7 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {exporter, forkOverrides, keymaps, markdownText, studioSnippet} from '../export.js'
+import {readFileSync} from 'node:fs'
+import {buildImage, buildLocal, exporter, nativeSetup, forkOverrides, keymaps, markdownText, studioSnippet} from '../export.js'
 import {editorModel} from '../model.js'
 import * as fx from './fixtures.js'
 
@@ -184,7 +185,7 @@ describe('config folder', () => {
 
   it('contains the expected files for the stock keymap', () => {
     assert.deepEqual(Object.keys(files(fx.design())).sort(), [
-      '.github/workflows/build.yml', 'README.md', 'build.yaml', 'config/corne.conf',
+      '.github/workflows/build.yml', '.gitignore', 'README.md', 'build-local.sh', 'build.yaml', 'config/corne.conf',
       'config/corne_left.conf', 'config/corne_right.conf', 'config/west.yml', 'design.json'])
   })
 
@@ -194,7 +195,7 @@ describe('config folder', () => {
     assert.deepEqual(Object.keys(files(doc)), [
       'config/corne_left.conf', 'config/corne_right.conf', 'config/corne.conf', 'config/corne.keymap',
       'config/corne_left.overlay', 'build.yaml', 'config/west.yml', '.github/workflows/build.yml',
-      'README.md', 'design.json'])
+      'README.md', 'design.json', 'build-local.sh', '.gitignore'])
   })
 
   it('reports the shield a keyboard builds with', () => {
@@ -926,7 +927,7 @@ describe('ZMK Studio', () => {
   const piece = (doc, path) => additions(doc).pieces.find(p => p.path === path)
 
   it('is left out of the .conf files, build.yaml and the README when off', () => {
-    const out = files(fx.design({build:fx.build({live:true})}))
+    const {'build-local.sh':script, ...out} = files(fx.design({build:fx.build({live:true})}))
 
     assert.equal(Object.values(out).some(text => /ZMK_STUDIO|snippet|zmk\.studio/.test(text)), false)
   })
@@ -999,5 +1000,77 @@ describe('ZMK Studio', () => {
 
   it('leaves the notes of the pieces for an existing zmk-config alone when off', () => {
     assert.doesNotMatch(piece(fx.design(), 'config/corne.conf').note + piece(fx.design(), 'build.yaml').note, /Studio/)
+  })
+})
+
+describe('local build', () => {
+  const readme = doc => files(doc)['README.md']
+
+  it('puts build-local.sh in the folder and keeps its downloads and output out of git', () => {
+    const out = files(fx.design())
+
+    assert.equal(out['build-local.sh'], buildLocal)
+    assert.equal(out['.gitignore'], '/build-cache/\n/firmware/\n')
+  })
+
+  it('runs ZMK\'s build container pinned as the Pages workflow and the Docker build script pin it', () => {
+    const root = new URL('../../', import.meta.url)
+    const pinned = path => readFileSync(new URL(path, root), 'utf8').match(/zmkfirmware\/zmk-build-arm:[\w.]+@sha256:[0-9a-f]{64}/g)
+
+    assert.ok(buildLocal.includes('\nimage=' + buildImage + '\n'))
+    assert.deepEqual([...new Set([...pinned('.github/workflows/pages.yml'), ...pinned('scripts/build-firmware-docker.sh')])], [buildImage])
+  })
+
+  it('reads the builds from build.yaml at run time instead of listing boards or shields', () => {
+    assert.ok(buildLocal.includes('done < "$root/build.yaml"'))
+    assert.doesNotMatch(buildLocal, /nice_nano|corne|nice_view/)
+  })
+
+  it('builds with this folder\'s config and the snippet of an entry, without extra modules', () => {
+    assert.ok(buildLocal.includes('[ -z "$snippet" ] || set -- "$@" -S "$snippet"'))
+    assert.ok(buildLocal.includes('-DZMK_CONFIG="$workspace/config"'))
+    assert.doesNotMatch(buildLocal, /ZMK_EXTRA_MODULES/)
+  })
+
+  it('keeps the workspace and compiler cache in build-cache next to the script, not in the home folder', () => {
+    assert.ok(buildLocal.includes('cache=$root/build-cache'))
+    assert.ok(buildLocal.includes('export CCACHE_DIR="$cache/ccache"'))
+    assert.ok(buildLocal.includes('-e HOME=/tmp -v "$here:/keebface"'))
+  })
+
+  it('has one build for both ways: with the tools on the computer in this folder, in the container at /keebface', () => {
+    assert.equal(buildLocal.match(/west build -p always/g).length, 1)
+    assert.ok(buildLocal.includes('  --inside) build /keebface ;;'))
+    assert.equal(buildLocal.match(/build "\$here"/g).length, 2)
+  })
+
+  it('picks the tools on the computer first, then Docker or Podman, unless told with --native or --docker', () => {
+    assert.ok(buildLocal.includes('for tool in west cmake ninja; do'))
+    assert.match(buildLocal, /'\'\) if native; then .*build "\$here"\n +elif e=\$\(engine\); then container "\$e"\n +else nothing/)
+    assert.ok(buildLocal.includes('  --native) native || nothing;'))
+    assert.ok(buildLocal.includes('  --docker) e=$(engine) || nothing; container "$e" ;;'))
+  })
+
+  it('says what is missing and the two ways to get it', () => {
+    assert.ok(buildLocal.includes('setup=' + nativeSetup + '\n'))
+    assert.match(buildLocal, /install Docker Desktop \(https:\/\/www\.docker\.com\) or Podman/)
+    assert.ok(buildLocal.includes('Not found on this computer:$missing'))
+  })
+
+  it('is explained in the README: both ways, command, first run, output and flashing', () => {
+    const text = readme(fx.design())
+
+    assert.match(text, /## Build on your computer/)
+    assert.match(text, /run `sh build-local\.sh`\. On Windows, run it in WSL\./)
+    assert.match(text, /\*\*You already have a ZMK build environment\*\*.*there is nothing to install/)
+    assert.ok(text.includes('**You do not:** install Docker Desktop or Podman, which is the least work.'))
+    assert.ok(text.includes(nativeSetup))
+    assert.match(text, /`sh build-local\.sh --native` or `sh build-local\.sh --docker` picks one/)
+    assert.match(text, /`corne_left\.uf2` and `corne_right\.uf2`/)
+    assert.match(text, /double-tap reset/)
+  })
+
+  it('names the firmware files after the shield of a keyboard that shares one', () => {
+    assert.match(readme(fx.design({build:fx.build({keyboard:'corne5'})})), /`corne_left\.uf2`/)
   })
 })
