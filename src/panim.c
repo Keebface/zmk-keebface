@@ -200,10 +200,3 @@ lv_obj_t *panim_create(lv_obj_t *parent) {
     }
     return canvas;
 }
-
-/* Companion-mode entry point called by zmk-nice-oled when
- * CONFIG_NICE_OLED_EXTERNAL_WIDGET=y. Harmless when unused. */
-int nice_oled_external_widget_init(lv_obj_t *parent) {
-    panim_create(parent);
-    return 0;
-}

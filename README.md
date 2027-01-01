@@ -13,16 +13,12 @@ effect is linked into the firmware. The GIFs in this repository are previews.
 Effects render in portrait coordinates (the way you look at a vertically
 mounted display) and are mapped to the landscape screen automatically.
 
-The module runs in one of two modes. In companion mode it draws the animation
-inside the status screen of
-[zmk-nice-oled](https://github.com/mctechnology17/zmk-nice-oled). In
-standalone mode it provides the status screen itself, optionally with its own
-status widgets placed around the animation (layout mode). See [Usage](#usage).
+The module provides ZMK's status screen itself: the animation alone, or with
+its own status widgets placed around it (layout mode). See [Usage](#usage).
 
 ## Keebface Studio
 
-Keebface Studio is a browser editor in [`web/`](web) for standalone
-layout mode. You place status widgets and one animation on the left and right
+Keebface Studio is a browser editor in [`web/`](web) for layout mode. You place status widgets and one animation on the left and right
 display of a split keyboard, see a live preview, and export a zmk-config folder
 that builds the firmware in your own GitHub repository. The preview runs the
 same C renderers as the firmware, compiled to WebAssembly.
@@ -250,40 +246,7 @@ Miryoku users: add `"delneet/zmk-peripheral-animations/main"` to the
 
 ## Usage
 
-### With zmk-nice-oled (companion mode)
-
-Requires a zmk-nice-oled version with the external-widget hook
-(`CONFIG_NICE_OLED_EXTERNAL_WIDGET`). The animation draws on the peripheral
-screen next to the battery/output widgets:
-
-```ini
-# peripheral animation module
-CONFIG_ZMK_PANIM=y
-CONFIG_ZMK_PANIM_EFFECT_STARFIELD=y
-
-# hand the peripheral widget slot to this module
-CONFIG_NICE_OLED_EXTERNAL_WIDGET=y
-CONFIG_NICE_OLED_WIDGET_ANIMATION_PERIPHERAL=n
-CONFIG_NICE_OLED_WIDGET_STATIC_IMAGE_PERIPHERAL=n
-
-# on a 128x32 OLED, nice-oled's peripheral BT/battery widgets land at
-# screen x 93..127 (its portrait canvas is rotated with
-# screen_x = 159 - portrait_y), so give the animation the x 0..92 area:
-CONFIG_ZMK_PANIM_X=0
-CONFIG_ZMK_PANIM_HEIGHT=92
-```
-
-With the Corne nice!view layout (`nice_epaper`), use these overrides in
-`nice_epaper.conf` to leave space for the Bluetooth and battery widgets.
-
-```ini
-CONFIG_ZMK_PANIM_X=0
-CONFIG_ZMK_PANIM_Y=0
-CONFIG_ZMK_PANIM_WIDTH=68
-CONFIG_ZMK_PANIM_HEIGHT=120
-```
-
-### Standalone (no zmk-nice-oled)
+### Animation only
 
 The module provides the whole status screen, showing only the animation:
 
@@ -291,16 +254,15 @@ The module provides the whole status screen, showing only the animation:
 CONFIG_ZMK_DISPLAY=y
 CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y
 CONFIG_ZMK_PANIM=y
-CONFIG_ZMK_PANIM_STANDALONE=y
 CONFIG_ZMK_PANIM_EFFECT_MATRIX=y
 ```
 
-Do not combine `ZMK_PANIM_STANDALONE` with another module that provides the
-custom status screen.
+Do not combine the module with another one that provides the custom status
+screen.
 
-#### Layout mode (status widgets)
+### Layout mode (status widgets)
 
-`CONFIG_ZMK_PANIM_LAYOUT=y` (requires standalone mode) composes status widgets
+`CONFIG_ZMK_PANIM_LAYOUT=y` composes status widgets
 and the animation on the full display. Coordinates are in portrait
 orientation, starting at the top left. Keebface Studio generates these
 settings; you can also write them by hand:

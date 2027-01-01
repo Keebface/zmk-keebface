@@ -1,6 +1,5 @@
 menuconfig ZMK_PANIM_LAYOUT
     bool "Compose status widgets and animation on one portrait screen"
-    depends on ZMK_PANIM_STANDALONE && ZMK_DISPLAY_STATUS_SCREEN_CUSTOM
     select ZMK_WPM if !ZMK_SPLIT || ZMK_SPLIT_ROLE_CENTRAL
     help
       Use the full display canvas. Coordinates start at the top left in

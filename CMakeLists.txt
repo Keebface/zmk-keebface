@@ -4,9 +4,8 @@ if(CONFIG_ZMK_PANIM)
     zephyr_library_include_directories(${APPLICATION_SOURCE_DIR}/include)
     zephyr_library_include_directories(src)
 
-    zephyr_library_sources(src/panim.c src/raster.c)
+    zephyr_library_sources(src/panim.c src/raster.c src/screen.c)
     zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LAYOUT src/layout.c src/widgets.c)
-    zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_STANDALONE src/screen_standalone.c)
     zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LIVE src/design.c src/wire.c src/live.c)
 
     # src/effects.h lists every effect as X(KCONFIG_ID, file_name).
