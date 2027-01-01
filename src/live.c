@@ -5,17 +5,40 @@
  *   pending  the last valid design not yet shown (handed over under `handover`)
  *   shown    the design on screen                (display thread; `shown_lock` for readers)
  *
+ * Everything slow that live mode does (flash writes, long replies, relay messages) runs on its own
+ * work queue, panim_live_queue. ZMK handles key events on the system work queue, whose kscan
+ * message queue holds 4 events and drops more: work that sleeps or runs for milliseconds there
+ * loses keystrokes, and the host decides how often such work happens. The queue's thread is
+ * preemptible and below every ZMK thread that carries input or HID reports (priority 5) and
+ * below the display (7, as the exporter configures it), so it only runs when they are idle.
+ *
  * SPDX-License-Identifier: MIT */
 #include <zephyr/kernel.h>
 #include <zephyr/settings/settings.h>
 #include <zephyr/sys/atomic.h>
 #include <string.h>
+#include "limit.h"
 #include "live.h"
 #include "wire.h"
 
 BUILD_ASSERT(PANIM_SCREEN_W <= 255 && PANIM_SCREEN_H <= 255, "Live mode supports up to 255 px");
 
 #define SETTING "panim/design"
+#define QUEUE_PRIORITY 10
+
+K_THREAD_STACK_DEFINE(queue_stack, CONFIG_ZMK_PANIM_LIVE_STACK_SIZE);
+struct k_work_q panim_live_queue;
+uint8_t panim_live_scratch[PANIM_LIVE_SCRATCH];
+BUILD_ASSERT(PANIM_LIVE_SCRATCH == PANIM_LIVE_BLOB_MAX + 1 + PANIM_WIRE_OVERHEAD);
+
+static int start_queue(void) {
+    static const struct k_work_queue_config config = {.name = "panim_live"};
+    k_work_queue_start(&panim_live_queue, queue_stack, K_THREAD_STACK_SIZEOF(queue_stack),
+                       QUEUE_PRIORITY, &config);
+    return 0;
+}
+/* Before settings load and before the USB and Bluetooth callbacks can submit work. */
+SYS_INIT(start_queue, POST_KERNEL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT);
 
 static uint8_t pending[PANIM_LIVE_BLOB_MAX], shown[PANIM_LIVE_BLOB_MAX];
 static uint16_t pending_len, shown_len; /* 0: the built-in design */
@@ -51,25 +74,27 @@ size_t panim_live_latest(uint8_t *out) {
     return len;
 }
 
-uint32_t panim_live_signature(const uint8_t *blob, size_t len) {
-    return len ? (uint32_t)len << 16 | panim_crc16(0xFFFF, blob, len) : 0;
-}
-
-/* Signature of the design in flash, 0 when none is stored. */
-static uint32_t stored;
+#if IS_ENABLED(CONFIG_SETTINGS)
+/* What flash holds, 0 bytes when no design is stored. Compared byte for byte: a length and CRC
+ * can match for two different designs, and the second would then never be stored. */
+static uint8_t stored[PANIM_LIVE_BLOB_MAX];
+static uint16_t stored_len;
+#endif
 
 int panim_live_write(bool keep) {
     int err = -ENOTSUP;
 #if IS_ENABLED(CONFIG_SETTINGS)
-    static uint8_t blob[PANIM_LIVE_BLOB_MAX];
-    /* Every write wears the flash and holds up the work queue, so a host cannot write in a loop. */
-    static int64_t written_at = -PANIM_LIVE_STORE_INTERVAL_MS;
+    uint8_t *blob = panim_live_scratch;
+    static struct panim_bucket budget = {.refill_ms = PANIM_STORE_REFILL_MS,
+                                         .burst = PANIM_STORE_BURST};
     size_t len = keep ? panim_live_latest(blob) : 0;
-    if (panim_live_signature(blob, len) == stored) return 0;
-    if (k_uptime_get() - written_at < PANIM_LIVE_STORE_INTERVAL_MS) return -EBUSY;
+    if (len == stored_len && memcmp(blob, stored, len) == 0) return 0;
+    if (!panim_bucket_take(&budget, k_uptime_get_32())) return -EBUSY;
     err = len ? settings_save_one(SETTING, blob, len) : settings_delete(SETTING);
-    written_at = k_uptime_get();
-    if (!err) stored = panim_live_signature(blob, len);
+    if (!err) {
+        memcpy(stored, blob, len);
+        stored_len = len;
+    }
 #endif
     return err;
 }
@@ -112,7 +137,8 @@ static int on_setting(const char *name, size_t len, settings_read_cb read_cb, vo
     if (started || len == 0 || len > sizeof(pending)) return 0;
     if (read_cb(cb_arg, pending, len) != (ssize_t)len) return 0;
     pending_len = len;
-    stored = panim_live_signature(pending, len);
+    memcpy(stored, pending, len);
+    stored_len = len;
     atomic_set(&has_pending, 1);
     return 0;
 }

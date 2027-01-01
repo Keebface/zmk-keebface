@@ -69,5 +69,6 @@ uint16_t panim_crc16(uint16_t crc, const uint8_t *data, size_t len);
  * wire->payload and wire->length; it stays valid until the next call. */
 int panim_wire_feed(struct panim_wire *wire, uint8_t byte, uint32_t now_ms);
 
-/* Writes a frame to `out`, which needs len + PANIM_WIRE_OVERHEAD bytes. Returns its size. */
+/* Writes a frame to `out`, which needs len + PANIM_WIRE_OVERHEAD bytes. Returns its size.
+ * `payload` may already be in place at out + 5, so a large frame needs no second buffer. */
 size_t panim_wire_frame(uint8_t type, const uint8_t *payload, uint16_t len, uint8_t *out);

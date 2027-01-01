@@ -318,6 +318,14 @@ describe('frame', () => {
       [...new Uint8Array(firmware.memory.buffer, firmware.frame_bytes(), size)])
   })
 
+  it('is the same when the firmware builds it with the payload already in place', () => {
+    const payload = Uint8Array.from({length:1415}, (_, i) => i * 7)
+    new Uint8Array(firmware.memory.buffer, firmware.input(), payload.length).set(payload)
+    const size = firmware.wire_frame_in_place(request.get | REPLY, payload.length)
+    assert.deepEqual([...new Uint8Array(firmware.memory.buffer, firmware.frame_bytes(), size)],
+      [...frame(request.get | REPLY, payload)])
+  })
+
   it('is read by the firmware parser, with and without payload', () => {
     assert.deepEqual(firmwareFrames([...frame(request.hello), ...frame(request.set, [1, 2, 3])]),
       [{type:request.hello, payload:[]}, {type:request.set, payload:[1, 2, 3]}])
@@ -513,6 +521,11 @@ describe('link', () => {
   it('rejects save when the keyboard cannot store', async () => {
     const {transport} = keyboard({failStore:true})
     await assert.rejects(link(transport).save(), /could not store/)
+  })
+
+  it('tells to try again later when the keyboard cannot store', async () => {
+    const {transport} = keyboard({failStore:true})
+    await assert.rejects(link(transport).save(), /try again later/)
   })
 
   it('gives the status byte of a refusal with the error', async () => {
@@ -829,6 +842,68 @@ describe('relay (firmware)', () => {
     feed(list.slice(0, 2))
     feed([[0, 9, 0]])
     assert.equal(feed(list.slice(2)), 0)
+  })
+})
+
+describe('relay pacing (firmware)', () => {
+  // Fresh pacer: a slow put is followed by quick ones until it counts 0 strikes.
+  const settle = () => firmware.relay_pace(0)
+
+  it('keeps the normal gap while ZMK takes messages at once', () => {
+    settle()
+    assert.deepEqual([0, 4, 0].map(ms => firmware.relay_pace(ms)), [20, 20, 20])
+  })
+
+  it('leaves a longer gap after a put that waited for a full queue', () => {
+    settle()
+    assert.deepEqual([firmware.relay_pace(5), firmware.relay_pace(100)], [250, 250])
+  })
+
+  it('pauses after three slow puts in a row, then starts counting again', () => {
+    settle()
+    assert.deepEqual([5, 5, 5, 5].map(ms => firmware.relay_pace(ms)), [250, 250, 5000, 250])
+  })
+
+  it('forgets slow puts once one is quick again', () => {
+    settle()
+    assert.deepEqual([9, 9, 0, 9, 9].map(ms => firmware.relay_pace(ms)), [250, 250, 20, 250, 250])
+  })
+})
+
+describe('token bucket (firmware)', () => {
+  const take = times => times.map(ms => firmware.bucket_take(ms))
+
+  it('allows the burst at once, then refuses', () => {
+    firmware.bucket_reset(60000, 8)
+    assert.deepEqual(take(Array(9).fill(1000)), [...Array(8).fill(1), 0])
+  })
+
+  it('gives one token back per refill time', () => {
+    firmware.bucket_reset(60000, 2)
+    take([0, 0])
+    assert.deepEqual(take([59999, 60000, 60000, 120000]), [0, 1, 0, 1])
+  })
+
+  it('refills from the first token spent, not from the last', () => {
+    firmware.bucket_reset(1000, 2)
+    take([0, 900])
+    assert.deepEqual(take([1000, 1000, 1900]), [1, 0, 0])
+  })
+
+  it('refills several tokens at once but never above the burst', () => {
+    firmware.bucket_reset(1000, 3)
+    take([0, 0, 0])
+    assert.deepEqual(take([10000, 10000, 10000, 10000]), [1, 1, 1, 0])
+  })
+
+  it('answers once per interval with a burst of one, as GET does', () => {
+    firmware.bucket_reset(250, 1)
+    assert.deepEqual(take([0, 100, 249, 250, 251, 500]), [1, 0, 0, 1, 0, 1])
+  })
+
+  it('keeps counting across the wrap of the millisecond clock', () => {
+    firmware.bucket_reset(1000, 1)
+    assert.deepEqual(take([0xFFFFFF00, 0xFFFFFFF0, 0x2E8, 0x2E9]), [1, 0, 1, 0])
   })
 })
 

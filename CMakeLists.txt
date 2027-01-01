@@ -6,7 +6,7 @@ if(CONFIG_ZMK_PANIM)
 
     zephyr_library_sources(src/panim.c src/raster.c src/screen.c)
     zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LAYOUT src/layout.c src/widgets.c)
-    zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LIVE src/design.c src/wire.c src/live.c)
+    zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LIVE src/design.c src/wire.c src/limit.c src/live.c)
     zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LIVE_USB src/live_usb.c)
     zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LIVE_RELAY_SEND src/relay.c src/relay_central.c)
     zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LIVE_RELAY_RECEIVE src/relay.c src/relay_peripheral.c)

@@ -101,8 +101,8 @@ so the peripheral half never needs a cable. **Save to keyboard** stores both
 designs in flash; without it the keyboard returns to its stored or built-in
 designs after a restart. The layout set through Kconfig stays the built-in
 design of each half. Live mode compiles every effect. Measured on a Corne
-with nice!view and nice!nano v2, it costs 29 KB of flash and 20 KB of RAM
-on the central half and 23 KB of flash and 9 KB of RAM on the peripheral
+with nice!view and nice!nano v2, it costs 29 KB of flash and 22 KB of RAM
+on the central half and 23 KB of flash and 12 KB of RAM on the peripheral
 half.
 
 The central half is the source of truth for the peripheral's design,
