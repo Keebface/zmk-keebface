@@ -28,6 +28,27 @@ The editor is published from the `main` branch at
 below. Keebface Studio is an independent project: it is not ZMK Studio, the
 keymap editor of ZMK, and it is not affiliated with ZMK.
 
+### Ways to get firmware
+
+**Get firmware** first shows four ways side by side, each with who it is
+for, what you need, how long it takes and what happens to your keymap:
+
+1. **Ready-made firmware** (the easiest): files built by Keebface for common
+   keyboards, copied onto each half. You need only the keyboard and a USB
+   cable. It replaces the keymap on the keyboard with the stock keymap or
+   Miryoku.
+2. **Build on GitHub**: Keebface Studio makes a folder, a GitHub repository
+   builds the firmware. Either as a **New repository** or **Add to my
+   zmk-config**. Keeps your keymap.
+3. **Add to my Miryoku fork**: the files and lines to add to your fork of
+   `miryoku_zmk`. Keeps your Miryoku configuration.
+4. **Build on my computer**: the New repository folder, built in Docker by
+   its `build-local.sh`, without GitHub.
+
+The **Help** button at the top right explains the header buttons, the words
+they use (firmware, flash, bootloader, central half and so on) and what to do
+when something goes wrong. The texts are in [`web/help.js`](web/help.js).
+
 ### Using the designer
 
 1. Pick the display for each half with the button under it: nice!view
