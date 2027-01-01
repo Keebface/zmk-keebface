@@ -182,6 +182,22 @@ describe('config folder', () => {
       'config/corne_left.conf', 'config/corne_right.conf', 'config/west.yml', 'design.json'])
   })
 
+  it('lists the per-half files first and the project files last', () => {
+    const doc = fx.design({build:miryokuBuild({}, {keyboard:'corne5', live:true})})
+
+    assert.deepEqual(Object.keys(files(doc)), [
+      'config/corne_left.conf', 'config/corne_right.conf', 'config/corne.conf', 'config/corne.keymap',
+      'config/corne_left.overlay', 'build.yaml', 'config/west.yml', '.github/workflows/build.yml',
+      'README.md', 'design.json'])
+  })
+
+  it('reports the shield a keyboard builds with', () => {
+    const {shield} = exporter(fx.widgets(), fx.hardware())
+
+    assert.equal(shield(fx.build({keyboard:'corne5'})), 'corne')
+    assert.equal(shield(fx.build({keyboard:'lily58'})), 'lily58')
+  })
+
   it('names the .conf files after the keyboard', () => {
     const out = files(fx.design({build:fx.build({keyboard:'lily58'})}))
 

@@ -236,24 +236,23 @@ Reopen \`design.json\` in the designer to change the layout later.
 ${build.live ? liveReadme(doc) : ''}${warnings(doc).length ? '\n## Check before building\n\n' + warnings(doc).map(w => '- ' + markdownText(w)).join('\n') + '\n' : ''}`
   }
 
-  /** Every file of the zmk-config folder, keyed by path. */
+  /** Every file of the zmk-config folder, keyed by path, in the order the export dialog lists them. */
   function files(doc) {
     const kb = shield(doc.build)
-    const out = {
-      'README.md': readme(doc),
-      'build.yaml': buildYaml(doc),
-      '.github/workflows/build.yml': workflow(),
-      'config/west.yml': westYml(doc.build),
-      ['config/' + kb + '.conf']: sharedConf(doc.build),
+    const keymap = {miryoku:() => miryokuKeymap(doc.build), repo:() => repoKeymap(doc.build.remote)}[doc.build.keymap]
+    return {
       ['config/' + kb + '_left.conf']: halfConf(doc,0),
       ['config/' + kb + '_right.conf']: halfConf(doc,1),
+      ['config/' + kb + '.conf']: sharedConf(doc.build),
+      ...(keymap && {['config/' + kb + '.keymap']: keymap()}),
+      ...(doc.build.live && {[overlayPath(doc)]: liveOverlay}),
+      'build.yaml': buildYaml(doc),
+      'config/west.yml': westYml(doc.build),
+      '.github/workflows/build.yml': workflow(),
+      'README.md': readme(doc),
       'design.json': JSON.stringify(doc,null,2) + '\n',
     }
-    if (doc.build.keymap === 'miryoku') out['config/' + kb + '.keymap'] = miryokuKeymap(doc.build)
-    if (doc.build.keymap === 'repo') out['config/' + kb + '.keymap'] = repoKeymap(doc.build.remote)
-    if (doc.build.live) out[overlayPath(doc)] = liveOverlay
-    return out
   }
 
-  return {files, warnings}
+  return {files, warnings, shield}
 }

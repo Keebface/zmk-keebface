@@ -29,7 +29,7 @@ function fail(error) {
   throw error
 }
 const {initial,validate,fit,place,setStyle}=editorModel(widgets,effects,hardware)
-const {files,warnings}=exporter(widgets,hardware)
+const {files,warnings,shield}=exporter(widgets,hardware)
 const title = key => key===IMAGE ? 'Image' : widgets[key]?.name || effects[key]
 const order = item => widgets[item.key]?.id ?? -1
 const find = (list,id) => hardware[list].find(e=>e.id===id)
@@ -754,11 +754,9 @@ $('export').onclick=()=>{
   $('live').onchange=()=>{change(()=>build().live=$('live').checked);preview()}
   for (const id of Object.keys(inputs)) $(id).oninput=apply
   function preview() {
-    const kb=build().keyboard, out=files(doc)
+    const kb=shield(build()), out=files(doc)
     $('remote-path').placeholder='config/'+kb+'.keymap'
-    const order=['_left.conf','_right.conf','.conf','.keymap','_left.overlay','_right.overlay'].map(e=>'config/'+kb+e)
-      .concat('build.yaml','config/west.yml','.github/workflows/build.yml','README.md','design.json')
-    const paths=[...new Set([...order,...Object.keys(out)])].filter(p=>p in out)
+    const paths=Object.keys(out)
     const generic=p=>p.replace('config/'+kb,'config/@')
     if (!paths.some(p=>generic(p)===shown)) shown=generic(paths[0])
     $('files').replaceChildren(...paths.map(p=>{

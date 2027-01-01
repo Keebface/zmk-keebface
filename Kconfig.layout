@@ -152,11 +152,11 @@ config ZMK_PANIM_LIVE
       Compiles every effect and takes the layout from a design that the
       designer sends over a USB serial port, on the half that is plugged
       in. The settings above are the design shown until one arrives, and
-      a sent design can be stored in flash. Costs roughly 30 KB of flash
-      and 12 KB of RAM.
+      a sent design can be stored in flash. Costs roughly 32 KB of flash
+      and 15 KB of RAM.
 
       Needs a USB serial port in the devicetree, for example in
-      config/<shield>.overlay of your zmk-config:
+      config/<shield>_left.overlay of your zmk-config:
 
         / { chosen { panim,live-uart = &panim_live_uart; }; };
         &zephyr_udc0 {
