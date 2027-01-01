@@ -3,8 +3,8 @@
  * SPDX-License-Identifier: MIT */
 #pragma once
 
-/* Kconfig id (CONFIG_ZMK_PANIM_EFFECT_<ID>), source file name in src/effects/. */
-#define PANIM_EFFECTS(X) \
+/* Kconfig id (CONFIG_ZMK_KEEBFACE_EFFECT_<ID>), source file name in src/effects/. */
+#define KEEBFACE_EFFECTS(X) \
     X(PLASMA, plasma) \
     X(LISSAJOUS, lissajous) \
     X(METABALLS, metaballs) \
@@ -32,6 +32,6 @@
     X(SHOAL, shoal) \
     X(IMAGE, image)
 
-#define EFFECT_ENUM(id, name) PANIM_EFFECT_##id,
-enum panim_effect { PANIM_EFFECTS(EFFECT_ENUM) PANIM_EFFECT_COUNT };
+#define EFFECT_ENUM(id, name) KEEBFACE_EFFECT_##id,
+enum keebface_effect { KEEBFACE_EFFECTS(EFFECT_ENUM) KEEBFACE_EFFECT_COUNT };
 #undef EFFECT_ENUM

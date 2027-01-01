@@ -17,7 +17,7 @@ before(async () => {
 
 const pixels = size => new Uint8Array(firmware.memory.buffer, firmware.buffer(), size)
 
-/** The per-pixel mapping of put_pixel() in src/panim.c: portrait (x, y) inside the rectangle at
+/** The per-pixel mapping of put_pixel() in src/keebface.c: portrait (x, y) inside the rectangle at
  * (left, top) to an index in a landscape buffer whose rows are `rowsH` long. */
 function fillPerPixel(buf, rowsH, left, top, w, h, color, flip = false) {
   for (let x = 0; x < w; x++) {
@@ -28,7 +28,7 @@ function fillPerPixel(buf, rowsH, left, top, w, h, color, flip = false) {
   }
 }
 
-describe('panim_fill_area', () => {
+describe('keebface_fill_area', () => {
   // nice!view (68 x 160 portrait, rows 68 long) and 128x32 OLED (32 x 128, rows 32 long).
   const screens = [{w:68, h:160}, {w:32, h:128}]
   const areas = screen => [
@@ -48,7 +48,7 @@ describe('panim_fill_area', () => {
           const actual = pixels(size)
           actual.fill(0x55)
 
-          firmware.panim_fill_area(firmware.buffer(), screen.w, area.left, area.top, area.w, area.h, 0xff)
+          firmware.keebface_fill_area(firmware.buffer(), screen.w, area.left, area.top, area.w, area.h, 0xff)
 
           assert.deepEqual(pixels(size), expected)
         })
@@ -57,9 +57,9 @@ describe('panim_fill_area', () => {
   }
 })
 
-describe('panim_hash', () => {
+describe('keebface_hash', () => {
   const size = 68 * 160
-  const hash = (len = size) => firmware.panim_hash(firmware.buffer(), len) >>> 0
+  const hash = (len = size) => firmware.keebface_hash(firmware.buffer(), len) >>> 0
 
   it('is the same for the same picture', () => {
     pixels(size).fill(0xff)

@@ -186,17 +186,17 @@ export function exporter(widgets, hardware) {
     const effect = side.items.find(i => !widgets[i.key])
     const lines = ['# ' + sideNames[n] + ' half, ' + side.w + 'x' + side.h + ' px portrait']
     if (effect) {
-      lines.push('CONFIG_ZMK_PANIM_EFFECT_' + effect.key.toUpperCase() + '=y',
-        'CONFIG_ZMK_PANIM_WIDTH=' + effect.w, 'CONFIG_ZMK_PANIM_HEIGHT=' + effect.h,
-        'CONFIG_ZMK_PANIM_LEFT=' + effect.x, 'CONFIG_ZMK_PANIM_TOP=' + effect.y,
-        'CONFIG_ZMK_PANIM_FRAME_MS=' + effect.ms)
-      if (effect.invert) lines.push('CONFIG_ZMK_PANIM_INVERT=y')
-      if (effect.flip) lines.push('CONFIG_ZMK_PANIM_ROTATE_180=y')
-      if (effect.bits) lines.push('CONFIG_ZMK_PANIM_IMAGE_DATA="' + effect.bits + '"')
-    } else lines.push('CONFIG_ZMK_PANIM_HIDE_EFFECT=y')
-    if (side.invert) lines.push('CONFIG_ZMK_PANIM_INVERT_SCREEN=y')
+      lines.push('CONFIG_ZMK_KEEBFACE_EFFECT_' + effect.key.toUpperCase() + '=y',
+        'CONFIG_ZMK_KEEBFACE_WIDTH=' + effect.w, 'CONFIG_ZMK_KEEBFACE_HEIGHT=' + effect.h,
+        'CONFIG_ZMK_KEEBFACE_LEFT=' + effect.x, 'CONFIG_ZMK_KEEBFACE_TOP=' + effect.y,
+        'CONFIG_ZMK_KEEBFACE_FRAME_MS=' + effect.ms)
+      if (effect.invert) lines.push('CONFIG_ZMK_KEEBFACE_INVERT=y')
+      if (effect.flip) lines.push('CONFIG_ZMK_KEEBFACE_ROTATE_180=y')
+      if (effect.bits) lines.push('CONFIG_ZMK_KEEBFACE_IMAGE_DATA="' + effect.bits + '"')
+    } else lines.push('CONFIG_ZMK_KEEBFACE_HIDE_EFFECT=y')
+    if (side.invert) lines.push('CONFIG_ZMK_KEEBFACE_INVERT_SCREEN=y')
     for (const item of side.items.filter(i => widgets[i.key]).sort((a,b) => widgets[a.key].id - widgets[b.key].id)) {
-      const name = 'CONFIG_ZMK_PANIM_' + item.key.toUpperCase()
+      const name = 'CONFIG_ZMK_KEEBFACE_' + item.key.toUpperCase()
       if (n !== doc.central && widgets[item.key].central) {
         lines.push('# ' + widgets[item.key].name + ' needs data from the central half and shows dashes here.')
       }
@@ -224,7 +224,7 @@ export function exporter(widgets, hardware) {
     // Miryoku's mouse layer needs pointing support, which ZMK leaves off by default.
     ...(build.keymap === 'miryoku' ? ['CONFIG_ZMK_POINTING=y'] : []),
     // The design is then part of the build: the settings of each half.
-    ...(build.live ? [] : ['# Without live mode, and without its USB serial port.', 'CONFIG_ZMK_PANIM_LIVE=n']),
+    ...(build.live ? [] : ['# Without live mode, and without its USB serial port.', 'CONFIG_ZMK_KEEBFACE_LIVE=n']),
     // ZMK Studio's RPC runs on the central half only; the setting is harmless on the peripheral.
     ...studioConf(build, theirKeymap),
   ]

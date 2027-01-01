@@ -1,5 +1,5 @@
-config ZMK_PANIM
-    bool "Peripheral animations (runtime-rendered)"
+config ZMK_KEEBFACE
+    bool "Keebface: animations and status widgets on the display"
     default n
     depends on ZMK_DISPLAY_STATUS_SCREEN_CUSTOM
     select LV_USE_CANVAS
@@ -9,95 +9,95 @@ config ZMK_PANIM
       status screen, so it needs CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y
       and cannot be combined with another module that provides that screen.
 
-if ZMK_PANIM
+if ZMK_KEEBFACE
 
-choice ZMK_PANIM_EFFECT
+choice ZMK_KEEBFACE_EFFECT
     prompt "Animation effect"
-    default ZMK_PANIM_EFFECT_PLASMA
+    default ZMK_KEEBFACE_EFFECT_PLASMA
 
-config ZMK_PANIM_EFFECT_PLASMA
+config ZMK_KEEBFACE_EFFECT_PLASMA
     bool "Plasma (sine interference bands)"
 
-config ZMK_PANIM_EFFECT_LISSAJOUS
+config ZMK_KEEBFACE_EFFECT_LISSAJOUS
     bool "Lissajous curve weave"
 
-config ZMK_PANIM_EFFECT_METABALLS
+config ZMK_KEEBFACE_EFFECT_METABALLS
     bool "Metaballs (fusing blobs)"
 
-config ZMK_PANIM_EFFECT_STARFIELD
+config ZMK_KEEBFACE_EFFECT_STARFIELD
     bool "Starfield with parallax"
 
-config ZMK_PANIM_EFFECT_MATRIX
+config ZMK_KEEBFACE_EFFECT_MATRIX
     bool "Matrix glyph rain"
 
-config ZMK_PANIM_EFFECT_CUBE
+config ZMK_KEEBFACE_EFFECT_CUBE
     bool "Rotating wireframe cube"
 
-config ZMK_PANIM_EFFECT_ROTOZOOM
+config ZMK_KEEBFACE_EFFECT_ROTOZOOM
     bool "Rotozoomer checkerboard"
 
-config ZMK_PANIM_EFFECT_HELIX
+config ZMK_KEEBFACE_EFFECT_HELIX
     bool "Double helix (rotating strands with connecting rungs)"
 
-config ZMK_PANIM_EFFECT_PENDULUM
+config ZMK_KEEBFACE_EFFECT_PENDULUM
     bool "Pendulum (phase-shifted pendulum wave)"
 
-config ZMK_PANIM_EFFECT_CHLADNI
+config ZMK_KEEBFACE_EFFECT_CHLADNI
     bool "Chladni (standing-wave nodal patterns)"
 
-config ZMK_PANIM_EFFECT_WAVEFRONTS
+config ZMK_KEEBFACE_EFFECT_WAVEFRONTS
     bool "Wavefronts (expanding rings from two moving sources)"
 
-config ZMK_PANIM_EFFECT_TREFOIL
+config ZMK_KEEBFACE_EFFECT_TREFOIL
     bool "Trefoil (spinning knot with hidden crossings)"
 
-config ZMK_PANIM_EFFECT_SATURN
+config ZMK_KEEBFACE_EFFECT_SATURN
     bool "Saturn (tilted globe with rings and an orbiting moon)"
 
-config ZMK_PANIM_EFFECT_TUNNEL
+config ZMK_KEEBFACE_EFFECT_TUNNEL
     bool "Tunnel (twisting octagonal gates)"
 
-config ZMK_PANIM_EFFECT_RIDGELINE
+config ZMK_KEEBFACE_EFFECT_RIDGELINE
     bool "Ridgeline (scrolling terrain and perspective grid)"
 
-config ZMK_PANIM_EFFECT_GYROSCOPE
+config ZMK_KEEBFACE_EFFECT_GYROSCOPE
     bool "Gyroscope (independently rotating gimbal rings)"
 
-config ZMK_PANIM_EFFECT_KOCH
+config ZMK_KEEBFACE_EFFECT_KOCH
     bool "Koch snow (drifting snowflake fractals)"
 
-config ZMK_PANIM_EFFECT_HILBERT
+config ZMK_KEEBFACE_EFFECT_HILBERT
     bool "Hilbert (tracers following a space-filling curve)"
 
-config ZMK_PANIM_EFFECT_VORTEX
+config ZMK_KEEBFACE_EFFECT_VORTEX
     bool "Vortex (rotating logarithmic spiral)"
 
-config ZMK_PANIM_EFFECT_MOIRE
+config ZMK_KEEBFACE_EFFECT_MOIRE
     bool "Moiré (interference between two circular gratings)"
 
-config ZMK_PANIM_EFFECT_VORONOI
+config ZMK_KEEBFACE_EFFECT_VORONOI
     bool "Voronoi (moving cells and seed points)"
 
-config ZMK_PANIM_EFFECT_TRUCHET
+config ZMK_KEEBFACE_EFFECT_TRUCHET
     bool "Truchet (scrolling quarter-circle tiles)"
 
-config ZMK_PANIM_EFFECT_KALEIDOSCOPE
+config ZMK_KEEBFACE_EFFECT_KALEIDOSCOPE
     bool "Kaleidoscope (eightfold mirrored waves)"
 
-config ZMK_PANIM_EFFECT_MOON
+config ZMK_KEEBFACE_EFFECT_MOON
     bool "Moon phase (lunar phases above rippling water)"
 
-config ZMK_PANIM_EFFECT_SHOAL
+config ZMK_KEEBFACE_EFFECT_SHOAL
     bool "Shoal (swimming fish and rising bubbles)"
 
-config ZMK_PANIM_EFFECT_IMAGE
-    bool "Still image (1-bit bitmap from ZMK_PANIM_IMAGE_DATA)"
+config ZMK_KEEBFACE_EFFECT_IMAGE
+    bool "Still image (1-bit bitmap from ZMK_KEEBFACE_IMAGE_DATA)"
 
 endchoice
 
-config ZMK_PANIM_IMAGE_DATA
+config ZMK_KEEBFACE_IMAGE_DATA
     string "Still image bits as hex"
-    depends on ZMK_PANIM_EFFECT_IMAGE
+    depends on ZMK_KEEBFACE_EFFECT_IMAGE
     default ""
     help
       WIDTH x HEIGHT bits, row-major from the top-left in portrait
@@ -106,46 +106,46 @@ config ZMK_PANIM_IMAGE_DATA
       characters per byte. A set bit is a lit pixel. Missing or invalid
       characters count as unlit. 68x160 needs 2720 characters.
 
-config ZMK_PANIM_WIDTH
+config ZMK_KEEBFACE_WIDTH
     int "Animation width in portrait pixels"
     default 30
     help
       Width of the animation area as seen with the keyboard's display in
       portrait orientation. On a 128x32 OLED the practical maximum is 32.
 
-config ZMK_PANIM_HEIGHT
+config ZMK_KEEBFACE_HEIGHT
     int "Animation height in portrait pixels"
     default 80
     help
       Height along the long axis of the display (max 128 on a 128x32 OLED).
 
-config ZMK_PANIM_X
+config ZMK_KEEBFACE_X
     int "Canvas X position (landscape screen coordinates)"
     default 24
 
-config ZMK_PANIM_Y
+config ZMK_KEEBFACE_Y
     int "Canvas Y position (landscape screen coordinates)"
     default 1
 
-config ZMK_PANIM_FRAME_MS
+config ZMK_KEEBFACE_FRAME_MS
     int "Milliseconds per frame"
     default 125
     help
       Larger values reduce CPU and display-bus load. 100-167 (6-10 fps)
       is a good range.
 
-config ZMK_PANIM_INVERT
+config ZMK_KEEBFACE_INVERT
     bool "Invert foreground/background"
     default n
 
-config ZMK_PANIM_ROTATE_180
+config ZMK_KEEBFACE_ROTATE_180
     bool "Rotate the animation 180 degrees"
     default n
     help
       Flip the animation for displays mounted the other way around, e.g.
       when motion runs toward the wrong end of the screen.
 
-config ZMK_PANIM_DISPLAY_SLEEP_TIMEOUT
+config ZMK_KEEBFACE_DISPLAY_SLEEP_TIMEOUT
     int "Milliseconds without a key press before the display sleeps"
     default 300000
     range 0 86400000
@@ -165,4 +165,4 @@ config ZMK_PANIM_DISPLAY_SLEEP_TIMEOUT
 
 rsource "Kconfig.layout"
 
-endif # ZMK_PANIM
+endif # ZMK_KEEBFACE

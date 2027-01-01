@@ -22,29 +22,29 @@
 
 /* The behaviour that receives the messages on the peripheral. ZMK's Bluetooth split carries at
  * most 8 characters of a behaviour name. */
-#define PANIM_RELAY_BEHAVIOR "panim_rx"
-#define PANIM_RELAY_VERSION 1
-#define PANIM_RELAY_CHUNK 8
+#define KEEBFACE_RELAY_BEHAVIOR "kbf_rx"
+#define KEEBFACE_RELAY_VERSION 1
+#define KEEBFACE_RELAY_CHUNK 8
 /* The index is one byte, so a blob can have at most 255 data messages. */
-#define PANIM_RELAY_MAX (255 * PANIM_RELAY_CHUNK)
+#define KEEBFACE_RELAY_MAX (255 * KEEBFACE_RELAY_CHUNK)
 
-enum panim_relay_flag {
-    PANIM_RELAY_KEEP = 1, /* the central stored this design: store it too */
+enum keebface_relay_flag {
+    KEEBFACE_RELAY_KEEP = 1, /* the central stored this design: store it too */
 };
 
-struct panim_relay_message {
+struct keebface_relay_message {
     uint8_t index;
     uint32_t param1, param2;
 };
 
 /* Number of messages in the transfer of a blob of `len` bytes, the header included. */
-int panim_relay_count(uint16_t len);
+int keebface_relay_count(uint16_t len);
 
 /* Message `index` of the transfer of `blob`. */
-void panim_relay_message(const uint8_t *blob, uint16_t len, uint8_t flags, int index,
-                         struct panim_relay_message *out);
+void keebface_relay_message(const uint8_t *blob, uint16_t len, uint8_t flags, int index,
+                         struct keebface_relay_message *out);
 
-struct panim_relay_rx {
+struct keebface_relay_rx {
     uint8_t *blob; /* caller's buffer */
     uint16_t capacity;
     uint16_t len, crc, missing;
@@ -55,22 +55,22 @@ struct panim_relay_rx {
 /* Feeds one received message. Returns 1 once per complete transfer whose CRC matches: the
  * blob is then in rx->blob[0..rx->len) and its flags in rx->flags. Messages that do not fit,
  * such as a header of an unknown version or a blob larger than the buffer, are ignored. */
-int panim_relay_feed(struct panim_relay_rx *rx, const struct panim_relay_message *message);
+int keebface_relay_feed(struct keebface_relay_rx *rx, const struct keebface_relay_message *message);
 
 /* Pacing on the central. ZMK puts each message in its split queue with
  * k_msgq_put(..., K_MSEC(100)), and when that times out it drops the OLDEST message in the queue,
  * which can be a split command of the user. A put that returns at once found room; one that took
  * longer waited for a full queue, so the relay then leaves a longer gap, and pauses after a few
  * such puts in a row. Eventual delivery matters, speed does not. */
-#define PANIM_RELAY_MESSAGE_MS 20 /* normal gap between messages */
-#define PANIM_RELAY_SLOW_MS 5     /* a put that took this long or longer found the queue full */
-#define PANIM_RELAY_BACKOFF_MS 250
-#define PANIM_RELAY_STRIKES 3 /* slow puts in a row before a pause */
-#define PANIM_RELAY_PAUSE_MS 5000
+#define KEEBFACE_RELAY_MESSAGE_MS 20 /* normal gap between messages */
+#define KEEBFACE_RELAY_SLOW_MS 5     /* a put that took this long or longer found the queue full */
+#define KEEBFACE_RELAY_BACKOFF_MS 250
+#define KEEBFACE_RELAY_STRIKES 3 /* slow puts in a row before a pause */
+#define KEEBFACE_RELAY_PAUSE_MS 5000
 
-struct panim_relay_pacer {
+struct keebface_relay_pacer {
     uint8_t strikes; /* slow puts in a row */
 };
 
 /* The delay before the next message, given how long queuing the previous one took. */
-uint32_t panim_relay_pace(struct panim_relay_pacer *pacer, uint32_t took_ms);
+uint32_t keebface_relay_pace(struct keebface_relay_pacer *pacer, uint32_t took_ms);

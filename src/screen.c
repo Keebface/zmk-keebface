@@ -4,10 +4,10 @@
  * SPDX-License-Identifier: MIT
  */
 #include <zmk/display/status_screen.h>
-#include "panim.h"
+#include "keebface.h"
 
 lv_obj_t *zmk_display_status_screen(void) {
     lv_obj_t *screen = lv_obj_create(NULL);
-    panim_create(screen);
+    keebface_create(screen);
     return screen;
 }

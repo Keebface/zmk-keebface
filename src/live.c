@@ -6,7 +6,7 @@
  *   shown    the design on screen                (display thread; `shown_lock` for readers)
  *
  * Everything slow that live mode does (flash writes, long replies, relay messages) runs on its own
- * work queue, panim_live_queue. ZMK handles key events on the system work queue, whose kscan
+ * work queue, keebface_live_queue. ZMK handles key events on the system work queue, whose kscan
  * message queue holds 4 events and drops more: work that sleeps or runs for milliseconds there
  * loses keystrokes, and the host decides how often such work happens. The queue's thread is
  * preemptible and below every ZMK thread that carries input or HID reports (priority 5) and
@@ -21,33 +21,33 @@
 #include "live.h"
 #include "wire.h"
 
-BUILD_ASSERT(PANIM_SCREEN_W <= 255 && PANIM_SCREEN_H <= 255, "Live mode supports up to 255 px");
+BUILD_ASSERT(KEEBFACE_SCREEN_W <= 255 && KEEBFACE_SCREEN_H <= 255, "Live mode supports up to 255 px");
 
-#define SETTING "panim/design"
+#define SETTING "kbf/design"
 #define QUEUE_PRIORITY 10
 
-K_THREAD_STACK_DEFINE(queue_stack, CONFIG_ZMK_PANIM_LIVE_STACK_SIZE);
-struct k_work_q panim_live_queue;
-uint8_t panim_live_scratch[PANIM_LIVE_SCRATCH];
-BUILD_ASSERT(PANIM_LIVE_SCRATCH == PANIM_LIVE_BLOB_MAX + 1 + PANIM_WIRE_OVERHEAD);
+K_THREAD_STACK_DEFINE(queue_stack, CONFIG_ZMK_KEEBFACE_LIVE_STACK_SIZE);
+struct k_work_q keebface_live_queue;
+uint8_t keebface_live_scratch[KEEBFACE_LIVE_SCRATCH];
+BUILD_ASSERT(KEEBFACE_LIVE_SCRATCH == KEEBFACE_LIVE_BLOB_MAX + 1 + KEEBFACE_WIRE_OVERHEAD);
 
 static int start_queue(void) {
-    static const struct k_work_queue_config config = {.name = "panim_live"};
-    k_work_queue_start(&panim_live_queue, queue_stack, K_THREAD_STACK_SIZEOF(queue_stack),
+    static const struct k_work_queue_config config = {.name = "kbf_live"};
+    k_work_queue_start(&keebface_live_queue, queue_stack, K_THREAD_STACK_SIZEOF(queue_stack),
                        QUEUE_PRIORITY, &config);
     return 0;
 }
 /* Before settings load and before the USB and Bluetooth callbacks can submit work. */
 SYS_INIT(start_queue, POST_KERNEL, CONFIG_KERNEL_INIT_PRIORITY_DEFAULT);
 
-static uint8_t pending[PANIM_LIVE_BLOB_MAX], shown[PANIM_LIVE_BLOB_MAX];
+static uint8_t pending[KEEBFACE_LIVE_BLOB_MAX], shown[KEEBFACE_LIVE_BLOB_MAX];
 static uint16_t pending_len, shown_len; /* 0: the built-in design */
 static struct k_spinlock handover;
 static K_MUTEX_DEFINE(shown_lock);
 static atomic_t has_pending;
 static bool started;
 
-void panim_live_offer(const uint8_t *blob, uint16_t len) {
+void keebface_live_offer(const uint8_t *blob, uint16_t len) {
     K_SPINLOCK(&handover) {
         if (len) memcpy(pending, blob, len);
         pending_len = len;
@@ -55,7 +55,7 @@ void panim_live_offer(const uint8_t *blob, uint16_t len) {
     }
 }
 
-size_t panim_live_latest(uint8_t *out) {
+size_t keebface_live_latest(uint8_t *out) {
     size_t len = 0;
     bool waiting = false;
     k_mutex_lock(&shown_lock, K_FOREVER);
@@ -77,19 +77,19 @@ size_t panim_live_latest(uint8_t *out) {
 #if IS_ENABLED(CONFIG_SETTINGS)
 /* What flash holds, 0 bytes when no design is stored. Compared byte for byte: a length and CRC
  * can match for two different designs, and the second would then never be stored. */
-static uint8_t stored[PANIM_LIVE_BLOB_MAX];
+static uint8_t stored[KEEBFACE_LIVE_BLOB_MAX];
 static uint16_t stored_len;
 #endif
 
-int panim_live_write(bool keep) {
+int keebface_live_write(bool keep) {
     int err = -ENOTSUP;
 #if IS_ENABLED(CONFIG_SETTINGS)
-    uint8_t *blob = panim_live_scratch;
-    static struct panim_bucket budget = {.refill_ms = PANIM_STORE_REFILL_MS,
-                                         .burst = PANIM_STORE_BURST};
-    size_t len = keep ? panim_live_latest(blob) : 0;
+    uint8_t *blob = keebface_live_scratch;
+    static struct keebface_bucket budget = {.refill_ms = KEEBFACE_STORE_REFILL_MS,
+                                         .burst = KEEBFACE_STORE_BURST};
+    size_t len = keep ? keebface_live_latest(blob) : 0;
     if (len == stored_len && memcmp(blob, stored, len) == 0) return 0;
-    if (!panim_bucket_take(&budget, k_uptime_get_32())) return -EBUSY;
+    if (!keebface_bucket_take(&budget, k_uptime_get_32())) return -EBUSY;
     err = len ? settings_save_one(SETTING, blob, len) : settings_delete(SETTING);
     if (!err) {
         memcpy(stored, blob, len);
@@ -99,19 +99,19 @@ int panim_live_write(bool keep) {
     return err;
 }
 
-void panim_live_start(void) {
+void keebface_live_start(void) {
     started = true;
-#if IS_ENABLED(CONFIG_ZMK_PANIM_LIVE_USB)
-    panim_live_usb_start();
+#if IS_ENABLED(CONFIG_ZMK_KEEBFACE_LIVE_USB)
+    keebface_live_usb_start();
 #endif
-#if IS_ENABLED(CONFIG_ZMK_PANIM_LIVE_RELAY_SEND)
-    panim_relay_start();
+#if IS_ENABLED(CONFIG_ZMK_KEEBFACE_LIVE_RELAY_SEND)
+    keebface_relay_start();
 #endif
 }
 
-bool panim_live_take(struct panim_design *design) {
+bool keebface_live_take(struct keebface_design *design) {
     if (!atomic_get(&has_pending)) return false;
-    /* The lock comes first, so panim_live_latest() never sees a design that is neither waiting
+    /* The lock comes first, so keebface_live_latest() never sees a design that is neither waiting
      * nor shown. */
     k_mutex_lock(&shown_lock, K_FOREVER);
     K_SPINLOCK(&handover) {
@@ -120,16 +120,16 @@ bool panim_live_take(struct panim_design *design) {
         shown_len = pending_len;
     }
     if (shown_len == 0 ||
-        panim_design_decode(shown, shown_len, PANIM_SCREEN_W, PANIM_SCREEN_H, design)) {
+        keebface_design_decode(shown, shown_len, KEEBFACE_SCREEN_W, KEEBFACE_SCREEN_H, design)) {
         shown_len = 0;
-        panim_default_design(design);
+        keebface_default_design(design);
     }
     k_mutex_unlock(&shown_lock);
     return true;
 }
 
 #if IS_ENABLED(CONFIG_SETTINGS)
-/* ZMK loads settings before it creates the display, so this runs before panim_live_start()
+/* ZMK loads settings before it creates the display, so this runs before keebface_live_start()
  * and nothing else touches `pending` yet. A stored design that no longer decodes (for example
  * after a firmware update that changed the widgets) falls back to the built-in one. */
 static int on_setting(const char *name, size_t len, settings_read_cb read_cb, void *cb_arg) {
@@ -142,5 +142,5 @@ static int on_setting(const char *name, size_t len, settings_read_cb read_cb, vo
     atomic_set(&has_pending, 1);
     return 0;
 }
-SETTINGS_STATIC_HANDLER_DEFINE(panim, "panim", NULL, on_setting, NULL, NULL);
+SETTINGS_STATIC_HANDLER_DEFINE(keebface, "kbf", NULL, on_setting, NULL, NULL);
 #endif

@@ -669,7 +669,7 @@ describe('link to the peripheral half', () => {
 })
 
 describe('capacity', () => {
-  it('is the largest design for the display, as PANIM_DESIGN_MAX', () => {
+  it('is the largest design for the display, as KEEBFACE_DESIGN_MAX', () => {
     assert.equal(capacity({w:68, h:160, widgets:9}), 10 + 36 + 1360)
   })
 
@@ -952,7 +952,7 @@ describe('pusher', () => {
 describe('connectError', () => {
   it('points at ZMK Studio\'s port, or at missing live mode, when the keyboard did not answer', () => {
     assert.equal(connectError(Error(NO_ANSWER)), 'The keyboard did not answer. If it listed two ports, this was ZMK Studio\'s: ' +
-      'connect again and pick the other one. Otherwise its firmware has no live mode (CONFIG_ZMK_PANIM_LIVE).')
+      'connect again and pick the other one. Otherwise its firmware has no live mode (CONFIG_ZMK_KEEBFACE_LIVE).')
   })
 
   it('is what a request that timed out rejects with', async () => {
