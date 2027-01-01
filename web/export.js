@@ -68,8 +68,8 @@ export function exporter(widgets, hardware) {
     // Bluetooth/USB name on the left half only, so a right central needs it too.
     if (doc.central === 1) lines.push('CONFIG_ZMK_SPLIT_ROLE_CENTRAL=' + (n === 1 ? 'y' : 'n'))
     if (doc.central === 1 && n === 1) lines.push('CONFIG_ZMK_KEYBOARD_NAME="' + find('keyboards',doc.build.keyboard).name + '"')
-    // Live mode needs USB and the central role, so only the central half gets it.
-    if (doc.build.live && n === doc.central) lines.push('CONFIG_ZMK_PANIM_LIVE=y')
+    // Both halves are live: the central takes designs over USB and passes the peripheral's on.
+    if (doc.build.live) lines.push('CONFIG_ZMK_PANIM_LIVE=y')
     return lines.join('\n') + '\n'
   }
 
@@ -206,13 +206,13 @@ jobs:
   const liveReadme = doc => `
 ## Live editing over USB (experimental)
 
-The ${sideNames[doc.central]} half is the central half and is built with live mode: \`CONFIG_ZMK_PANIM_LIVE=y\` in its \`.conf\` file and a USB serial port in \`${overlayPath(doc)}\`. The other half is not live.
+Both halves are built with live mode: \`CONFIG_ZMK_PANIM_LIVE=y\` in their \`.conf\` files. The ${sideNames[doc.central]} half is the central half and also gets a USB serial port in \`${overlayPath(doc)}\`. It keeps the design of the ${sideNames[1 - doc.central]} half and passes it on over the wireless link between the halves, so the ${sideNames[1 - doc.central]} half never needs a cable.
 
-1. Plug the ${sideNames[doc.central]} half into a computer with a USB cable.
+1. Plug the ${sideNames[doc.central]} half into a computer with a USB cable, and switch the ${sideNames[1 - doc.central]} half on.
 2. Open the designer in Chrome or Edge and press Connect keyboard. Other browsers lack Web Serial.
-3. Edit the design: the keyboard shows it as you go. Save to keyboard stores it in flash.
+3. Edit the design: both displays show it as you go. Save to keyboard stores both designs in flash.
 
-Live mode compiles every effect and costs roughly 32 KB of flash. ZMK loads only one overlay from the \`config\` folder per half: if you add your own, move the contents of the generated overlay into it. Turn the option off in the designer's export dialog to build without live mode.
+Live mode compiles every effect and costs up to about 30 KB of flash on each half. ZMK loads only one overlay from the \`config\` folder per half: if you add your own, move the contents of the generated overlay into it. Turn the option off in the designer's export dialog to build without live mode.
 `
 
   function readme(doc) {

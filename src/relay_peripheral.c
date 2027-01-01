@@ -1,0 +1,65 @@
+/* Relay, peripheral side: takes the design that the central half sends over the split link.
+ *
+ * The central runs a behaviour named PANIM_RELAY_BEHAVIOR on this half for every message. ZMK
+ * finds behaviours by device name among its registered behaviours, so this file registers a
+ * device of that name without a devicetree node: nothing has to be added to the keyboard's
+ * devicetree, and no keymap can bind it. Firmware without this device logs the unknown
+ * behaviour and ignores the message.
+ *
+ * The peripheral also stores a design that the central stored, so it shows the right design
+ * from power-on instead of only once the central connects. The central sends it again on every
+ * connection; an unchanged design is not written again (panim_live_write), so only a real
+ * change wears the flash, at most once every PANIM_LIVE_STORE_INTERVAL_MS.
+ *
+ * SPDX-License-Identifier: MIT */
+#include <zephyr/device.h>
+#include <zephyr/kernel.h>
+#include <drivers/behavior.h>
+#include <zmk/behavior.h>
+#include "live.h"
+#include "relay.h"
+
+/* The Bluetooth receive thread owns the transfer under way. */
+static uint8_t blob[PANIM_LIVE_BLOB_MAX];
+static struct panim_relay_rx rx = {.blob = blob, .capacity = sizeof(blob)};
+
+static void store(struct k_work *item);
+static K_WORK_DELAYABLE_DEFINE(store_work, store);
+
+static void store(struct k_work *item) {
+    if (panim_live_write(true) == -EBUSY) {
+        k_work_schedule(&store_work, K_MSEC(PANIM_LIVE_STORE_INTERVAL_MS));
+    }
+}
+
+static int on_message(struct zmk_behavior_binding *binding,
+                      struct zmk_behavior_binding_event event) {
+    const struct panim_relay_message message = {
+        .index = event.position, .param1 = binding->param1, .param2 = binding->param2};
+    if (!panim_relay_feed(&rx, &message)) return ZMK_BEHAVIOR_OPAQUE;
+
+    struct panim_design check;
+    /* A design for another screen size is ignored: this half keeps what it shows. */
+    if (rx.len && panim_design_decode(blob, rx.len, PANIM_SCREEN_W, PANIM_SCREEN_H, &check)) {
+        return ZMK_BEHAVIOR_OPAQUE;
+    }
+    panim_live_offer(blob, rx.len);
+    if (rx.flags & PANIM_RELAY_KEEP) k_work_schedule(&store_work, K_NO_WAIT);
+    return ZMK_BEHAVIOR_OPAQUE;
+}
+
+static const struct behavior_driver_api api = {
+    .locality = BEHAVIOR_LOCALITY_CENTRAL,
+    .binding_pressed = on_message,
+};
+
+DEVICE_DEFINE(panim_relay, PANIM_RELAY_BEHAVIOR, NULL, NULL, NULL, NULL, POST_KERNEL,
+              CONFIG_KERNEL_INIT_PRIORITY_DEFAULT, &api);
+
+/* What BEHAVIOR_DT_DEFINE() registers, without the devicetree node. */
+static const STRUCT_SECTION_ITERABLE(zmk_behavior_ref, panim_relay_ref) = {
+    .device = DEVICE_GET(panim_relay),
+#if IS_ENABLED(CONFIG_ZMK_BEHAVIOR_METADATA)
+    .metadata = {.display_name = "Keebface relay"},
+#endif
+};

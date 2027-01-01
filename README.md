@@ -54,7 +54,7 @@ described below.
 
 The zip contains `build.yaml`, `config/west.yml`, a shared `.conf` file, one
 `.conf` file per half, a `.keymap` file for Miryoku, an `.overlay` file for
-the central half when live mode is on, the build workflow and `design.json`.
+the central half when live mode is on (both halves are then live), the build workflow and `design.json`.
 
 The designer does not build firmware itself. A one-click build from the web
 page is a possible later addition.
@@ -78,17 +78,34 @@ the display shield to `build.yaml` yourself.
 
 ### Live mode (experimental)
 
-With `CONFIG_ZMK_PANIM_LIVE=y` on the central half, the designer's
-**Connect keyboard** button shows the central display of the design on the
-keyboard while you edit, over USB (Web Serial: Chrome or Edge on a
-computer). **Save to keyboard** stores the design in flash; without it the
-keyboard returns to its built-in design after a restart. The layout set
-through Kconfig stays the built-in design. Live mode compiles every effect
-and costs roughly 32 KB of flash and 15 KB of RAM. The other half is not
-live yet.
+With `CONFIG_ZMK_PANIM_LIVE=y` on both halves, the designer's **Connect
+keyboard** button shows the design on the keyboard while you edit, over USB
+(Web Serial: Chrome or Edge on a computer). Plug in the central half only:
+it keeps the peripheral half's design and passes it on over the split link,
+so the peripheral half never needs a cable. **Save to keyboard** stores both
+designs in flash; without it the keyboard returns to its stored or built-in
+designs after a restart. The layout set through Kconfig stays the built-in
+design of each half. Live mode compiles every effect. Measured on a Corne
+with nice!view and nice!nano v2, it costs 29 KB of flash and 20 KB of RAM
+on the central half and 23 KB of flash and 9 KB of RAM on the peripheral
+half.
 
-It needs a USB serial port in the devicetree, for example in
-`config/<shield>_left.overlay` of your zmk-config:
+The central half is the source of truth for the peripheral's design,
+because nothing comes back over the split link to confirm a message. It
+sends the design again after every change and every time the peripheral
+connects, repeating each transfer so a lost message is filled in; the
+peripheral takes a design only when it arrived whole with a matching
+checksum. The peripheral stores a design that the central stored, so it
+shows it from power-on, and writes its flash only when that design changed.
+A peripheral with firmware from before the relay ignores the messages. The
+editor gets the peripheral's design from the central's copy and cannot see
+what the peripheral really shows; a design made for another screen size is
+ignored by the peripheral. The relay talks to the first peripheral (ZMK's
+source 0) and is meant for a keyboard of two halves.
+
+The central half (or a keyboard that is not split) needs a USB serial port
+in the devicetree, for example in `config/<shield>_left.overlay` of your
+zmk-config. The peripheral half needs no overlay.
 
 ```dts
 / { chosen { panim,live-uart = &panim_live_uart; }; };
@@ -101,11 +118,12 @@ It needs a USB serial port in the devicetree, for example in
 
 The export dialog has the option **Live editing over USB (experimental)**,
 off by default. When it is on, the export adds `CONFIG_ZMK_PANIM_LIVE=y` to
-the `.conf` file of the central half and writes this overlay as
+the `.conf` file of both halves and writes this overlay as
 `config/<shield>_left.overlay` (or `_right` when the right half is central).
 ZMK applies it after the overlays of the shield itself, but loads only one
 overlay from the `config` folder per half: if you add your own, put these
-lines in it. Live mode builds, but has not run on a keyboard.
+lines in it. The USB link of the central half has run on a keyboard; the
+relay to the peripheral half builds but has not run on a keyboard yet.
 
 ### Keymaps
 
