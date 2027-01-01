@@ -2,21 +2,21 @@
  * SPDX-License-Identifier: MIT */
 #include "drawing.h"
 
-void panim_effect_init(void) {}
+void keebface_effect_init(void) {}
 
-void panim_effect_render(struct panim_fb *fb, uint32_t frame) {
-    float t = TAU * cycle(frame), r = PANIM_W * .354f;
+void keebface_effect_render(struct keebface_fb *fb, uint32_t frame) {
+    float t = TAU * cycle(frame), r = KEEBFACE_W * .354f;
     float tilt = .26f * cosine(t), ca = cosine(tilt), sa = wave(tilt);
     float cr = cosine(-.55f), sr = wave(-.55f);
-    sky(fb, t, PANIM_H);
+    sky(fb, t, KEEBFACE_H);
     for (int y = -r; y <= r; y++) {
         for (int x = -r; x <= r; x++) {
             if (x * x + y * y <= r * r) {
-                panim_clear_px(fb, PANIM_W / 2 + x, PANIM_H / 2 + y);
+                keebface_clear_px(fb, KEEBFACE_W / 2 + x, KEEBFACE_H / 2 + y);
             }
         }
     }
-    ellipse(fb, PANIM_W / 2, PANIM_H / 2, nearest(r), nearest(r));
+    ellipse(fb, KEEBFACE_W / 2, KEEBFACE_H / 2, nearest(r), nearest(r));
     /* Rotate parallels and meridians, discarding the far hemisphere. */
     for (int j = 0; j < 15; j++) {
         for (int i = 0; i < 128; i++) {
@@ -27,7 +27,7 @@ void panim_effect_render(struct panim_fb *fb, uint32_t frame) {
                 continue;
             }
             float h = y * ca - z * sa;
-            panim_px(fb, nearest(CENTER_X + r * (x * cr - h * sr)),
+            keebface_px(fb, nearest(CENTER_X + r * (x * cr - h * sr)),
                      nearest(CENTER_Y + r * (x * sr + h * cr)));
         }
     }
@@ -43,11 +43,11 @@ void panim_effect_render(struct panim_fb *fb, uint32_t frame) {
                 disk(fb, a, b, WIDE ? 1 : 0);
             } else {
                 for (int j = -2; j <= 2; j++) {
-                    panim_clear_px(fb, a, b + j);
+                    keebface_clear_px(fb, a, b + j);
                 }
             }
         }
     }
-    disk(fb, nearest(CENTER_X + .39f * PANIM_W * cosine(t - .9f)),
-         nearest(CENTER_Y + .39f * PANIM_H * wave(t - .9f)), WIDE ? 3 : 2);
+    disk(fb, nearest(CENTER_X + .39f * KEEBFACE_W * cosine(t - .9f)),
+         nearest(CENTER_Y + .39f * KEEBFACE_H * wave(t - .9f)), WIDE ? 3 : 2);
 }

@@ -14,7 +14,7 @@ zig = os.environ.get("ZIG", "zig")
 
 def compile_module(name, sources, exports, folder=out):
     subprocess.run([zig, "cc", "-target", "wasm32-wasi", "-mexec-model=reactor",
-                    "-Oz", "-s", "-DPANIM_WEB", "-Isrc", *sources,
+                    "-Oz", "-s", "-DKEEBFACE_WEB", "-Isrc", *sources,
                     *["-Wl,--export=" + sym for sym in exports],
                     "-o", folder / (name + ".wasm")], check=True)
 
@@ -24,7 +24,7 @@ effects = {}
 for path in sorted(p for p in Path("src/effects").glob("*.c") if p.stem != "image"):
     compile_module(path.stem, ["scripts/preview.c", "src/raster.c", path], ["start", "render"])
     effects[path.stem] = path.stem.title()
-for label, symbol in re.findall(r"^\| \[?([^\]|]+?)\]?(?:\(.*?\))? \| `ZMK_PANIM_EFFECT_(\w+)`",
+for label, symbol in re.findall(r"^\| \[?([^\]|]+?)\]?(?:\(.*?\))? \| `ZMK_KEEBFACE_EFFECT_(\w+)`",
                                 Path("README.md").read_text(), re.M):
     if symbol.lower() in effects:
         effects[symbol.lower()] = label
@@ -44,7 +44,7 @@ compile_module("live", ["scripts/live-shim.c", "src/design.c", "src/wire.c", "sr
                 "bucket_take"],
                Path("web/test"))
 compile_module("widgets", ["src/widgets.c"], ["widget", "style", "label", "layers"])
-compile_module("canvas", ["scripts/canvas-shim.c", "src/canvas.c"], ["buffer", "panim_fill_area", "panim_hash"],
+compile_module("canvas", ["scripts/canvas-shim.c", "src/canvas.c"], ["buffer", "keebface_fill_area", "keebface_hash"],
                Path("web/test"))
 
 header = Path("src/widgets.h").read_text()

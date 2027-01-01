@@ -4,20 +4,20 @@
 
 #define SEEDS (WIDE ? 17 : 13)
 
-void panim_effect_init(void) {}
+void keebface_effect_init(void) {}
 
-void panim_effect_render(struct panim_fb *fb, uint32_t frame) {
+void keebface_effect_render(struct keebface_fb *fb, uint32_t frame) {
     float t = TAU * cycle(frame);
     int sx[SEEDS], sy[SEEDS];
     for (int k = 0; k < SEEDS; k++) {
-        sx[k] = nearest(PANIM_W * (.5f + .48f * wave(k * 2.4f + t)));
-        sy[k] = nearest(PANIM_H * ((k + .5f) / SEEDS + .123f * cosine(k * 8 - 2 * t)));
+        sx[k] = nearest(KEEBFACE_W * (.5f + .48f * wave(k * 2.4f + t)));
+        sy[k] = nearest(KEEBFACE_H * ((k + .5f) / SEEDS + .123f * cosine(k * 8 - 2 * t)));
         disk(fb, sx[k], sy[k], WIDE ? 1 : 0);
     }
     /* Only the previous row and the current left neighbour are needed. */
-    uint8_t row[PANIM_W];
-    for (int y = 0; y < PANIM_H; y++) {
-        for (int x = 0; x < PANIM_W; x++) {
+    uint8_t row[KEEBFACE_W];
+    for (int y = 0; y < KEEBFACE_H; y++) {
+        for (int x = 0; x < KEEBFACE_W; x++) {
             int best = INT32_MAX, cell = 0;
             for (int k = 0; k < SEEDS; k++) {
                 int dx = x - sx[k], dy = y - sy[k];
@@ -28,7 +28,7 @@ void panim_effect_render(struct panim_fb *fb, uint32_t frame) {
                 }
             }
             if ((x && row[x - 1] != cell) || (y && row[x] != cell)) {
-                panim_px(fb, x, y);
+                keebface_px(fb, x, y);
             }
             row[x] = cell;
         }

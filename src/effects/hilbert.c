@@ -2,9 +2,9 @@
  * SPDX-License-Identifier: MIT */
 #include "drawing.h"
 
-void panim_effect_init(void) {}
+void keebface_effect_init(void) {}
 
-void panim_effect_render(struct panim_fb *fb, uint32_t frame) {
+void keebface_effect_render(struct keebface_fb *fb, uint32_t frame) {
     int n = WIDE ? 16 : 8, tiles = WIDE ? 2 : 3;
     int px = 0, py = 0;
     for (int i = 0; i < n * n * tiles; i++) {
@@ -25,12 +25,12 @@ void panim_effect_render(struct panim_fb *fb, uint32_t frame) {
             y += ry * s;
             d >>= 2;
         }
-        int nx = (2 * y + 1) * PANIM_W / (2 * n),
-            ny = (2 * (i / (n * n) * n + x) + 1) * PANIM_H / (2 * n * tiles);
+        int nx = (2 * y + 1) * KEEBFACE_W / (2 * n),
+            ny = (2 * (i / (n * n) * n + x) + 1) * KEEBFACE_H / (2 * n * tiles);
         int period = WIDE ? 64 : 48;
         int age = ((frame % 80) * period + 80 * (period - i % period)) % (80 * period);
         if (i && age < 49 * period) {
-            panim_line(fb, px, py, nx, ny);
+            keebface_line(fb, px, py, nx, ny);
             if (age < 2 * period) {
                 disk(fb, nx, ny, WIDE ? 2 : 1);
             }

@@ -27,12 +27,12 @@ describe('half .conf files', () => {
     const doc = fx.design({left:[fx.animation({key:'saturn', x:2, y:3, w:40, h:50, ms:90})]})
 
     assert.deepEqual(left(doc).slice(1, 7), [
-      'CONFIG_ZMK_PANIM_EFFECT_SATURN=y', 'CONFIG_ZMK_PANIM_WIDTH=40', 'CONFIG_ZMK_PANIM_HEIGHT=50',
-      'CONFIG_ZMK_PANIM_LEFT=2', 'CONFIG_ZMK_PANIM_TOP=3', 'CONFIG_ZMK_PANIM_FRAME_MS=90'])
+      'CONFIG_ZMK_KEEBFACE_EFFECT_SATURN=y', 'CONFIG_ZMK_KEEBFACE_WIDTH=40', 'CONFIG_ZMK_KEEBFACE_HEIGHT=50',
+      'CONFIG_ZMK_KEEBFACE_LEFT=2', 'CONFIG_ZMK_KEEBFACE_TOP=3', 'CONFIG_ZMK_KEEBFACE_FRAME_MS=90'])
   })
 
   it('hide the effect when the half has no animation', () => {
-    assert.ok(right(fx.design()).includes('CONFIG_ZMK_PANIM_HIDE_EFFECT=y'))
+    assert.ok(right(fx.design()).includes('CONFIG_ZMK_KEEBFACE_HIDE_EFFECT=y'))
   })
 
   it('omit INVERT and ROTATE_180 when neither is set', () => {
@@ -46,7 +46,7 @@ describe('half .conf files', () => {
     doc.sides[1].invert = true
 
     assert.equal(left(doc).some(l => l.includes('INVERT')), false)
-    assert.ok(right(doc).includes('CONFIG_ZMK_PANIM_INVERT_SCREEN=y'))
+    assert.ok(right(doc).includes('CONFIG_ZMK_KEEBFACE_INVERT_SCREEN=y'))
   })
 
   it('add INVERT_SCREEN next to INVERT when the display and its animation are both inverted', () => {
@@ -55,20 +55,20 @@ describe('half .conf files', () => {
 
     const conf = left(doc)
 
-    assert.ok(conf.includes('CONFIG_ZMK_PANIM_INVERT=y') && conf.includes('CONFIG_ZMK_PANIM_INVERT_SCREEN=y'))
+    assert.ok(conf.includes('CONFIG_ZMK_KEEBFACE_INVERT=y') && conf.includes('CONFIG_ZMK_KEEBFACE_INVERT_SCREEN=y'))
   })
 
   it('add INVERT when the animation is inverted', () => {
     const conf = left(fx.design({left:[fx.animation({invert:true})]}))
 
-    assert.ok(conf.includes('CONFIG_ZMK_PANIM_INVERT=y'))
+    assert.ok(conf.includes('CONFIG_ZMK_KEEBFACE_INVERT=y'))
     assert.equal(conf.some(l => l.includes('ROTATE_180')), false)
   })
 
   it('add ROTATE_180 when the animation is flipped', () => {
     const conf = left(fx.design({left:[fx.animation({flip:true})]}))
 
-    assert.ok(conf.includes('CONFIG_ZMK_PANIM_ROTATE_180=y'))
+    assert.ok(conf.includes('CONFIG_ZMK_KEEBFACE_ROTATE_180=y'))
     assert.equal(conf.some(l => l.includes('INVERT')), false)
   })
 
@@ -76,8 +76,8 @@ describe('half .conf files', () => {
     const doc = fx.design({left:[fx.battery({x:1, y:2}), {key:'link', x:3, y:20, w:20, h:10}]})
 
     assert.deepEqual(left(doc).filter(l => /_[XY]=/.test(l)), [
-      'CONFIG_ZMK_PANIM_LINK_X=3', 'CONFIG_ZMK_PANIM_LINK_Y=20',
-      'CONFIG_ZMK_PANIM_BATTERY_X=1', 'CONFIG_ZMK_PANIM_BATTERY_Y=2'])
+      'CONFIG_ZMK_KEEBFACE_LINK_X=3', 'CONFIG_ZMK_KEEBFACE_LINK_Y=20',
+      'CONFIG_ZMK_KEEBFACE_BATTERY_X=1', 'CONFIG_ZMK_KEEBFACE_BATTERY_Y=2'])
   })
 
   it('set nothing for a widget in its default style', () => {
@@ -90,24 +90,24 @@ describe('half .conf files', () => {
     const doc = fx.design({left:[fx.battery({style:'icon', w:16, x:1, y:2}), fx.layer({style:'name', w:40, h:12, y:20})]})
 
     assert.deepEqual(left(doc).filter(l => /_[XY]=|_STYLE_/.test(l)), [
-      'CONFIG_ZMK_PANIM_BATTERY_X=1', 'CONFIG_ZMK_PANIM_BATTERY_Y=2', 'CONFIG_ZMK_PANIM_BATTERY_STYLE_ICON=y',
-      'CONFIG_ZMK_PANIM_LAYER_X=0', 'CONFIG_ZMK_PANIM_LAYER_Y=20', 'CONFIG_ZMK_PANIM_LAYER_STYLE_NAME=y'])
+      'CONFIG_ZMK_KEEBFACE_BATTERY_X=1', 'CONFIG_ZMK_KEEBFACE_BATTERY_Y=2', 'CONFIG_ZMK_KEEBFACE_BATTERY_STYLE_ICON=y',
+      'CONFIG_ZMK_KEEBFACE_LAYER_X=0', 'CONFIG_ZMK_KEEBFACE_LAYER_Y=20', 'CONFIG_ZMK_KEEBFACE_LAYER_STYLE_NAME=y'])
   })
 
   it('select an image with its bounds, frame time and data', () => {
     const doc = fx.design({left:[fx.image({x:2, y:3, ms:500})]})
 
     assert.deepEqual(left(doc).slice(1, 8), [
-      'CONFIG_ZMK_PANIM_EFFECT_IMAGE=y', 'CONFIG_ZMK_PANIM_WIDTH=8', 'CONFIG_ZMK_PANIM_HEIGHT=8',
-      'CONFIG_ZMK_PANIM_LEFT=2', 'CONFIG_ZMK_PANIM_TOP=3', 'CONFIG_ZMK_PANIM_FRAME_MS=500',
-      'CONFIG_ZMK_PANIM_IMAGE_DATA="ff818181818181ff"'])
+      'CONFIG_ZMK_KEEBFACE_EFFECT_IMAGE=y', 'CONFIG_ZMK_KEEBFACE_WIDTH=8', 'CONFIG_ZMK_KEEBFACE_HEIGHT=8',
+      'CONFIG_ZMK_KEEBFACE_LEFT=2', 'CONFIG_ZMK_KEEBFACE_TOP=3', 'CONFIG_ZMK_KEEBFACE_FRAME_MS=500',
+      'CONFIG_ZMK_KEEBFACE_IMAGE_DATA="ff818181818181ff"'])
   })
 
   it('add INVERT and ROTATE_180 before the data of an inverted, flipped image', () => {
     const doc = fx.design({left:[fx.image({invert:true, flip:true})]})
 
-    assert.deepEqual(left(doc).slice(6, 10), ['CONFIG_ZMK_PANIM_FRAME_MS=125', 'CONFIG_ZMK_PANIM_INVERT=y',
-      'CONFIG_ZMK_PANIM_ROTATE_180=y', 'CONFIG_ZMK_PANIM_IMAGE_DATA="ff818181818181ff"'])
+    assert.deepEqual(left(doc).slice(6, 10), ['CONFIG_ZMK_KEEBFACE_FRAME_MS=125', 'CONFIG_ZMK_KEEBFACE_INVERT=y',
+      'CONFIG_ZMK_KEEBFACE_ROTATE_180=y', 'CONFIG_ZMK_KEEBFACE_IMAGE_DATA="ff818181818181ff"'])
   })
 
   it('give an effect no image data', () => {
@@ -119,7 +119,7 @@ describe('half .conf files', () => {
 
     assert.deepEqual(right(doc).slice(2, 5), [
       '# WPM needs data from the central half and shows dashes here.',
-      'CONFIG_ZMK_PANIM_WPM_X=0', 'CONFIG_ZMK_PANIM_WPM_Y=0'])
+      'CONFIG_ZMK_KEEBFACE_WPM_X=0', 'CONFIG_ZMK_KEEBFACE_WPM_Y=0'])
   })
 
   it('do not explain central-only widgets on the central half', () => {
@@ -143,7 +143,7 @@ describe('half .conf files', () => {
   it('leave out display settings for a custom resolution', () => {
     const doc = fx.design({sides:[custom([]), custom([])]})
 
-    assert.deepEqual(left(doc), ['# left half, 40x100 px portrait', 'CONFIG_ZMK_PANIM_HIDE_EFFECT=y'])
+    assert.deepEqual(left(doc), ['# left half, 40x100 px portrait', 'CONFIG_ZMK_KEEBFACE_HIDE_EFFECT=y'])
   })
 
   it('leave the split role to ZMK when the left half is central', () => {
@@ -215,7 +215,7 @@ describe('config folder', () => {
   it('leaves the display and module settings of the keebface shield out of the shared .conf', () => {
     const docs = [fx.design(), fx.design({build:miryokuBuild({}, {live:true, studio:true})})]
 
-    assert.equal(docs.some(doc => /CONFIG_ZMK_(DISPLAY|PANIM=|PANIM_LAYOUT)|CONFIG_LV_|NICE_VIEW/
+    assert.equal(docs.some(doc => /CONFIG_ZMK_(DISPLAY|KEEBFACE=|KEEBFACE_LAYOUT)|CONFIG_LV_|NICE_VIEW/
       .test(files(doc)['config/corne.conf'])), false)
   })
 
@@ -235,13 +235,13 @@ describe('config folder', () => {
 
   it('turns live mode off in the shared .conf, with a comment, when live mode is off', () => {
     assert.deepEqual(lines(files(fx.design())['config/corne.conf']).slice(1),
-      ['# Without live mode, and without its USB serial port.', 'CONFIG_ZMK_PANIM_LIVE=n'])
+      ['# Without live mode, and without its USB serial port.', 'CONFIG_ZMK_KEEBFACE_LIVE=n'])
   })
 
   it('writes pointing before the live-mode setting in the shared .conf for Miryoku without live mode', () => {
     assert.deepEqual(lines(files(fx.design({build:miryokuBuild()}))['config/corne.conf']).slice(1),
       ['CONFIG_ZMK_POINTING=y', '# Without live mode, and without its USB serial port.',
-        'CONFIG_ZMK_PANIM_LIVE=n'])
+        'CONFIG_ZMK_KEEBFACE_LIVE=n'])
   })
 
   it('writes no .overlay file in any mode', () => {
@@ -620,16 +620,16 @@ describe('live mode', () => {
   it('is turned off in the shared .conf and left out of the halves and the README when off', () => {
     const out = files(fx.design())
 
-    assert.ok(lines(out['config/corne.conf']).includes('CONFIG_ZMK_PANIM_LIVE=n'))
-    assert.equal(halves(fx.design()).some(l => l.includes('PANIM_LIVE')), false)
-    assert.equal(/panim,live-uart|Live editing/.test(out['README.md']), false)
+    assert.ok(lines(out['config/corne.conf']).includes('CONFIG_ZMK_KEEBFACE_LIVE=n'))
+    assert.equal(halves(fx.design()).some(l => l.includes('KEEBFACE_LIVE')), false)
+    assert.equal(/keebface,live-uart|Live editing/.test(out['README.md']), false)
   })
 
   it('is left to the keebface shield when on: no live-mode setting in any .conf file', () => {
     const out = files(live())
 
     assert.equal(['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf']
-      .some(path => out[path].includes('PANIM_LIVE')), false)
+      .some(path => out[path].includes('KEEBFACE_LIVE')), false)
   })
 
   it('keeps the central roles as the last lines of both halves when the right half is central', () => {
@@ -1129,7 +1129,7 @@ describe('Miryoku fork', () => {
   /** The kconfig block of each job in the workflow, or '' for a job without one. */
   const jobBlocks = doc => workflow(doc).split(/\n  (?:left|right):\n/).slice(1)
     .map(job => (job.match(/      kconfig: >-\n[\s\S]*$/) || [''])[0].trimEnd())
-  const shared = ['CONFIG_ZMK_POINTING=y', 'CONFIG_ZMK_PANIM_LIVE=n']
+  const shared = ['CONFIG_ZMK_POINTING=y', 'CONFIG_ZMK_KEEBFACE_LIVE=n']
 
   /** The kconfig value as main.yml's `echo "..."` writes it: YAML folds the lines with spaces, JSON decodes, sh unescapes \". */
   function echoed(block) {

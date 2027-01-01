@@ -84,7 +84,7 @@ folders and `design.json`. Every shield list in `build.yaml` ends with
 needs. The `.conf` file of each half holds the design; with live mode it is
 the design the keyboard shows until you store one from the editor. The
 shared `.conf` file holds only what differs from the shield:
-`CONFIG_ZMK_POINTING=y` for Miryoku, `CONFIG_ZMK_PANIM_LIVE=n` with live
+`CONFIG_ZMK_POINTING=y` for Miryoku, `CONFIG_ZMK_KEEBFACE_LIVE=n` with live
 mode off, and the ZMK Studio settings.
 
 **Change keys with ZMK Studio**, off by default, builds the central half
@@ -139,7 +139,7 @@ to free the space.
   each half; with ZMK Studio on, the central half's entry has the snippet;
 - lines for the shared `.conf` file only when there are any: ZMK Studio
   (which keeps its lock, as the keymap is yours), or
-  `CONFIG_ZMK_PANIM_LIVE=n` with live mode off;
+  `CONFIG_ZMK_KEEBFACE_LIVE=n` with live mode off;
 - with live mode off, the `.conf` lines of each half, which are then the
   design. With live mode on the design is not part of the build: **Connect
   keyboard** and **Save to keyboard** store it on the keyboard.
@@ -227,7 +227,7 @@ the display shield to `build.yaml` yourself.
 
 ### Live mode (experimental)
 
-With `CONFIG_ZMK_PANIM_LIVE=y` on both halves, the designer's **Connect
+With `CONFIG_ZMK_KEEBFACE_LIVE=y` on both halves, the designer's **Connect
 keyboard** button shows the design on the keyboard while you edit, over USB
 (Web Serial: Chrome or Edge on a computer). Plug in the central half only:
 it keeps the peripheral half's design and passes it on over the split link,
@@ -255,21 +255,21 @@ source 0) and is meant for a keyboard of two halves.
 The `keebface` shield (see [Installation](#installation)) turns live mode
 on for both halves and gives the central half its USB serial port. The
 peripheral half has no USB device, so the port does nothing there. Without
-the shield, set `CONFIG_ZMK_PANIM_LIVE=y` on both halves and add the port
+the shield, set `CONFIG_ZMK_KEEBFACE_LIVE=y` on both halves and add the port
 to the devicetree of the central half (or of a keyboard that is not split),
 for example in `config/<shield>_left.overlay`:
 
 ```dts
-/ { chosen { panim,live-uart = &panim_live_uart; }; };
+/ { chosen { keebface,live-uart = &keebface_live_uart; }; };
 &zephyr_udc0 {
-    panim_live_uart: panim_live_uart {
+    keebface_live_uart: kbf_live_uart {
         compatible = "zephyr,cdc-acm-uart";
     };
 };
 ```
 
 The export dialog has the option **Live editing over USB (experimental)**.
-With it off, the export writes `CONFIG_ZMK_PANIM_LIVE=n` to the shared
+With it off, the export writes `CONFIG_ZMK_KEEBFACE_LIVE=n` to the shared
 `.conf` file; the firmware then has no USB serial port, and is about 30 KB
 of flash and 22 KB of RAM smaller on the central half. The USB link
 of the central half has run on a keyboard; the relay to the peripheral half
@@ -412,37 +412,37 @@ and renderers in this repository are original.
 
 ## Effects
 
-Set `CONFIG_ZMK_PANIM=y` and enable one effect, for example
-`CONFIG_ZMK_PANIM_EFFECT_TREFOIL=y`. To change effects, replace that setting
+Set `CONFIG_ZMK_KEEBFACE=y` and enable one effect, for example
+`CONFIG_ZMK_KEEBFACE_EFFECT_TREFOIL=y`. To change effects, replace that setting
 and rebuild the peripheral. There is no runtime selector.
 
 | Effect | Config | Character |
 |--------|--------|-----------|
-| Plasma | `ZMK_PANIM_EFFECT_PLASMA` (default) | flowing sine interference bands |
-| Lissajous | `ZMK_PANIM_EFFECT_LISSAJOUS` | 3:2 curve weave |
-| Metaballs | `ZMK_PANIM_EFFECT_METABALLS` | blobs orbiting, fusing, splitting |
-| Starfield | `ZMK_PANIM_EFFECT_STARFIELD` | three parallax layers, never repeats |
-| Matrix rain | `ZMK_PANIM_EFFECT_MATRIX` | glyph streams, never repeats |
-| Wireframe cube | `ZMK_PANIM_EFFECT_CUBE` | true 3D spin |
-| Rotozoomer | `ZMK_PANIM_EFFECT_ROTOZOOM` | rotating pulsing checkerboard |
-| [Double helix](docs/previews/helix.gif) | `ZMK_PANIM_EFFECT_HELIX` | rotating strands with connecting rungs |
-| [Pendulum](docs/previews/pendulum.gif) | `ZMK_PANIM_EFFECT_PENDULUM` | phase-shifted pendulum wave |
-| [Chladni](docs/previews/chladni.gif) | `ZMK_PANIM_EFFECT_CHLADNI` | standing-wave nodal patterns |
-| [Wavefronts](docs/previews/wavefronts.gif) | `ZMK_PANIM_EFFECT_WAVEFRONTS` | expanding rings from two moving sources |
-| [Trefoil](docs/previews/trefoil.gif) | `ZMK_PANIM_EFFECT_TREFOIL` | spinning knot with hidden crossings |
-| [Saturn](docs/previews/saturn.gif) | `ZMK_PANIM_EFFECT_SATURN` | tilted globe with rings and an orbiting moon |
-| [Tunnel](docs/previews/tunnel.gif) | `ZMK_PANIM_EFFECT_TUNNEL` | twisting octagonal gates |
-| [Ridgeline](docs/previews/ridgeline.gif) | `ZMK_PANIM_EFFECT_RIDGELINE` | scrolling terrain and perspective grid |
-| [Gyroscope](docs/previews/gyroscope.gif) | `ZMK_PANIM_EFFECT_GYROSCOPE` | independently rotating gimbal rings |
-| [Koch snow](docs/previews/koch.gif) | `ZMK_PANIM_EFFECT_KOCH` | drifting snowflake fractals |
-| [Hilbert](docs/previews/hilbert.gif) | `ZMK_PANIM_EFFECT_HILBERT` | tracers following a space-filling curve |
-| [Vortex](docs/previews/vortex.gif) | `ZMK_PANIM_EFFECT_VORTEX` | rotating logarithmic spiral |
-| [Moiré](docs/previews/moire.gif) | `ZMK_PANIM_EFFECT_MOIRE` | interference between two circular gratings |
-| [Voronoi](docs/previews/voronoi.gif) | `ZMK_PANIM_EFFECT_VORONOI` | moving cells and seed points |
-| [Truchet](docs/previews/truchet.gif) | `ZMK_PANIM_EFFECT_TRUCHET` | scrolling quarter-circle tiles |
-| [Kaleidoscope](docs/previews/kaleidoscope.gif) | `ZMK_PANIM_EFFECT_KALEIDOSCOPE` | eightfold mirrored waves |
-| [Moon phase](docs/previews/moon.gif) | `ZMK_PANIM_EFFECT_MOON` | lunar phases above rippling water |
-| [Shoal](docs/previews/shoal.gif) | `ZMK_PANIM_EFFECT_SHOAL` | swimming fish and rising bubbles |
+| Plasma | `ZMK_KEEBFACE_EFFECT_PLASMA` (default) | flowing sine interference bands |
+| Lissajous | `ZMK_KEEBFACE_EFFECT_LISSAJOUS` | 3:2 curve weave |
+| Metaballs | `ZMK_KEEBFACE_EFFECT_METABALLS` | blobs orbiting, fusing, splitting |
+| Starfield | `ZMK_KEEBFACE_EFFECT_STARFIELD` | three parallax layers, never repeats |
+| Matrix rain | `ZMK_KEEBFACE_EFFECT_MATRIX` | glyph streams, never repeats |
+| Wireframe cube | `ZMK_KEEBFACE_EFFECT_CUBE` | true 3D spin |
+| Rotozoomer | `ZMK_KEEBFACE_EFFECT_ROTOZOOM` | rotating pulsing checkerboard |
+| [Double helix](docs/previews/helix.gif) | `ZMK_KEEBFACE_EFFECT_HELIX` | rotating strands with connecting rungs |
+| [Pendulum](docs/previews/pendulum.gif) | `ZMK_KEEBFACE_EFFECT_PENDULUM` | phase-shifted pendulum wave |
+| [Chladni](docs/previews/chladni.gif) | `ZMK_KEEBFACE_EFFECT_CHLADNI` | standing-wave nodal patterns |
+| [Wavefronts](docs/previews/wavefronts.gif) | `ZMK_KEEBFACE_EFFECT_WAVEFRONTS` | expanding rings from two moving sources |
+| [Trefoil](docs/previews/trefoil.gif) | `ZMK_KEEBFACE_EFFECT_TREFOIL` | spinning knot with hidden crossings |
+| [Saturn](docs/previews/saturn.gif) | `ZMK_KEEBFACE_EFFECT_SATURN` | tilted globe with rings and an orbiting moon |
+| [Tunnel](docs/previews/tunnel.gif) | `ZMK_KEEBFACE_EFFECT_TUNNEL` | twisting octagonal gates |
+| [Ridgeline](docs/previews/ridgeline.gif) | `ZMK_KEEBFACE_EFFECT_RIDGELINE` | scrolling terrain and perspective grid |
+| [Gyroscope](docs/previews/gyroscope.gif) | `ZMK_KEEBFACE_EFFECT_GYROSCOPE` | independently rotating gimbal rings |
+| [Koch snow](docs/previews/koch.gif) | `ZMK_KEEBFACE_EFFECT_KOCH` | drifting snowflake fractals |
+| [Hilbert](docs/previews/hilbert.gif) | `ZMK_KEEBFACE_EFFECT_HILBERT` | tracers following a space-filling curve |
+| [Vortex](docs/previews/vortex.gif) | `ZMK_KEEBFACE_EFFECT_VORTEX` | rotating logarithmic spiral |
+| [Moiré](docs/previews/moire.gif) | `ZMK_KEEBFACE_EFFECT_MOIRE` | interference between two circular gratings |
+| [Voronoi](docs/previews/voronoi.gif) | `ZMK_KEEBFACE_EFFECT_VORONOI` | moving cells and seed points |
+| [Truchet](docs/previews/truchet.gif) | `ZMK_KEEBFACE_EFFECT_TRUCHET` | scrolling quarter-circle tiles |
+| [Kaleidoscope](docs/previews/kaleidoscope.gif) | `ZMK_KEEBFACE_EFFECT_KALEIDOSCOPE` | eightfold mirrored waves |
+| [Moon phase](docs/previews/moon.gif) | `ZMK_KEEBFACE_EFFECT_MOON` | lunar phases above rippling water |
+| [Shoal](docs/previews/shoal.gif) | `ZMK_KEEBFACE_EFFECT_SHOAL` | swimming fish and rising bubbles |
 
 The [previews](docs/previews) show the default 30 × 80 animation area enlarged
 4×. The 18 effects from Double helix through Shoal loop every 80 frames
@@ -450,9 +450,9 @@ The [previews](docs/previews) show the default 30 × 80 animation area enlarged
 
 ### Still image
 
-`CONFIG_ZMK_PANIM_EFFECT_IMAGE=y` takes the place of an effect and shows a
-fixed 1-bit bitmap from `CONFIG_ZMK_PANIM_IMAGE_DATA`. The image is
-`CONFIG_ZMK_PANIM_WIDTH` × `CONFIG_ZMK_PANIM_HEIGHT` pixels. The data format
+`CONFIG_ZMK_KEEBFACE_EFFECT_IMAGE=y` takes the place of an effect and shows a
+fixed 1-bit bitmap from `CONFIG_ZMK_KEEBFACE_IMAGE_DATA`. The image is
+`CONFIG_ZMK_KEEBFACE_WIDTH` × `CONFIG_ZMK_KEEBFACE_HEIGHT` pixels. The data format
 is:
 
 - one bit per pixel, row by row from the top left in portrait orientation;
@@ -465,10 +465,10 @@ A set bit is a lit pixel. Missing or invalid characters count as unlit. A
 68 × 160 image needs 2720 characters. An 8 × 8 hollow square:
 
 ```ini
-CONFIG_ZMK_PANIM_EFFECT_IMAGE=y
-CONFIG_ZMK_PANIM_WIDTH=8
-CONFIG_ZMK_PANIM_HEIGHT=8
-CONFIG_ZMK_PANIM_IMAGE_DATA="ff818181818181ff"
+CONFIG_ZMK_KEEBFACE_EFFECT_IMAGE=y
+CONFIG_ZMK_KEEBFACE_WIDTH=8
+CONFIG_ZMK_KEEBFACE_HEIGHT=8
+CONFIG_ZMK_KEEBFACE_IMAGE_DATA="ff818181818181ff"
 ```
 
 Keebface Studio writes these settings for an image placed in the
@@ -520,7 +520,7 @@ its own, layout mode and live mode with its USB serial port, and it turns
 off ZMK's display blanking and the nice!view's own status screen. Nothing
 else is needed: after flashing, the design comes from Keebface Studio over
 USB. A setting in your own `config/<shield>.conf` is read later and wins,
-for example `CONFIG_ZMK_PANIM_LIVE=n`. Without `keebface` in the shield
+for example `CONFIG_ZMK_KEEBFACE_LIVE=n`. Without `keebface` in the shield
 list the module does nothing: the firmware is the same as without it.
 
 Only one module can draw the status screen. Built together with Keebface
@@ -551,8 +551,8 @@ CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y
 # heavy frame never delays a keystroke
 CONFIG_ZMK_DISPLAY_WORK_QUEUE_DEDICATED=y
 CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7
-CONFIG_ZMK_PANIM=y
-CONFIG_ZMK_PANIM_EFFECT_MATRIX=y
+CONFIG_ZMK_KEEBFACE=y
+CONFIG_ZMK_KEEBFACE_EFFECT_MATRIX=y
 ```
 
 Do not combine the module with another one that provides the custom status
@@ -560,26 +560,26 @@ screen.
 
 ### Layout mode (status widgets)
 
-`CONFIG_ZMK_PANIM_LAYOUT=y` composes status widgets
+`CONFIG_ZMK_KEEBFACE_LAYOUT=y` composes status widgets
 and the animation on the full display. Coordinates are in portrait
 orientation, starting at the top left. Keebface Studio generates these
 settings; you can also write them by hand:
 
 ```ini
-CONFIG_ZMK_PANIM_LAYOUT=y
-CONFIG_ZMK_PANIM_LEFT=1         # animation position
-CONFIG_ZMK_PANIM_TOP=36
-CONFIG_ZMK_PANIM_WIDTH=30       # animation size
-CONFIG_ZMK_PANIM_HEIGHT=92
-CONFIG_ZMK_PANIM_BATTERY_X=1    # widget position; X=-1 (default) omits it
-CONFIG_ZMK_PANIM_BATTERY_Y=18
-# CONFIG_ZMK_PANIM_HIDE_EFFECT=y  # show widgets only
-# CONFIG_ZMK_PANIM_INVERT_SCREEN=y  # swap black and white on the whole display
+CONFIG_ZMK_KEEBFACE_LAYOUT=y
+CONFIG_ZMK_KEEBFACE_LEFT=1         # animation position
+CONFIG_ZMK_KEEBFACE_TOP=36
+CONFIG_ZMK_KEEBFACE_WIDTH=30       # animation size
+CONFIG_ZMK_KEEBFACE_HEIGHT=92
+CONFIG_ZMK_KEEBFACE_BATTERY_X=1    # widget position; X=-1 (default) omits it
+CONFIG_ZMK_KEEBFACE_BATTERY_Y=18
+# CONFIG_ZMK_KEEBFACE_HIDE_EFFECT=y  # show widgets only
+# CONFIG_ZMK_KEEBFACE_INVERT_SCREEN=y  # swap black and white on the whole display
 ```
 
-`CONFIG_ZMK_PANIM_INVERT_SCREEN=y` inverts the background, the widgets and the
+`CONFIG_ZMK_KEEBFACE_INVERT_SCREEN=y` inverts the background, the widgets and the
 animation of that half, for example for dark graphics on a light nice!view.
-`CONFIG_ZMK_PANIM_INVERT` inverts only the animation rectangle. In the designer
+`CONFIG_ZMK_KEEBFACE_INVERT` inverts only the animation rectangle. In the designer
 the first is in the display dialog (the button under each display).
 
 Each widget has an `_X` and `_Y` option: `BATTERY`, `LINK` (Bluetooth),
@@ -594,18 +594,18 @@ data from the central half (see
 
 | Widget | Option prefix | Size | Needs central | Styles |
 |--------|---------------|------|---------------|--------|
-| Battery | `ZMK_PANIM_BATTERY` | 30 × 10 | no | `PERCENT` (default): icon with percentage, 30 × 10. `ICON`: icon only, 16 × 10 |
-| Bluetooth | `ZMK_PANIM_LINK` | 12 × 14 | no | none |
-| Layer | `ZMK_PANIM_LAYER` | 30 × 12 | central | `NUMBER` (default): layer number, 30 × 12. `DOTS`: one dot per layer, up to 10, 29 × 11. `NAME`: layer name from the keymap, 30 × 12 |
-| BT profile | `ZMK_PANIM_PROFILE` | 14 × 12 | central | `NUMBER` (default): P and the profile number, 14 × 12. `DOTS`: one bar per profile, 27 × 7 |
-| Typing speed | `ZMK_PANIM_WPM` | 32 × 10 | central | none |
-| WPM graph | `ZMK_PANIM_GRAPH` | 32 × 16 | central | none |
-| Modifiers | `ZMK_PANIM_MODS` | 31 × 9 | central | none |
-| Pixel pup | `ZMK_PANIM_PUP` | 30 × 24 | central | none |
-| Drum cat | `ZMK_PANIM_CAT` | 30 × 24 | central | none |
+| Battery | `ZMK_KEEBFACE_BATTERY` | 30 × 10 | no | `PERCENT` (default): icon with percentage, 30 × 10. `ICON`: icon only, 16 × 10 |
+| Bluetooth | `ZMK_KEEBFACE_LINK` | 12 × 14 | no | none |
+| Layer | `ZMK_KEEBFACE_LAYER` | 30 × 12 | central | `NUMBER` (default): layer number, 30 × 12. `DOTS`: one dot per layer, up to 10, 29 × 11. `NAME`: layer name from the keymap, 30 × 12 |
+| BT profile | `ZMK_KEEBFACE_PROFILE` | 14 × 12 | central | `NUMBER` (default): P and the profile number, 14 × 12. `DOTS`: one bar per profile, 27 × 7 |
+| Typing speed | `ZMK_KEEBFACE_WPM` | 32 × 10 | central | none |
+| WPM graph | `ZMK_KEEBFACE_GRAPH` | 32 × 16 | central | none |
+| Modifiers | `ZMK_KEEBFACE_MODS` | 31 × 9 | central | none |
+| Pixel pup | `ZMK_KEEBFACE_PUP` | 30 × 24 | central | none |
+| Drum cat | `ZMK_KEEBFACE_CAT` | 30 × 24 | central | none |
 
-Select a style with `CONFIG_ZMK_PANIM_<WIDGET>_STYLE_<ID>=y`, for example
-`CONFIG_ZMK_PANIM_LAYER_STYLE_DOTS=y`. Without a style setting the widget uses
+Select a style with `CONFIG_ZMK_KEEBFACE_<WIDGET>_STYLE_<ID>=y`, for example
+`CONFIG_ZMK_KEEBFACE_LAYER_STYLE_DOTS=y`. Without a style setting the widget uses
 its default style.
 
 The `NAME` style of the layer widget shows the `display-name` of the active
@@ -616,13 +616,13 @@ shows its layer number.
 ## Tuning
 
 ```ini
-CONFIG_ZMK_PANIM_WIDTH=30      # portrait width; max 32 on a 128x32 OLED
-CONFIG_ZMK_PANIM_HEIGHT=80     # portrait height (along the long axis)
-CONFIG_ZMK_PANIM_X=24          # canvas position, landscape screen coords
-CONFIG_ZMK_PANIM_Y=1
-CONFIG_ZMK_PANIM_FRAME_MS=125  # larger = less CPU and display traffic
-CONFIG_ZMK_PANIM_INVERT=n
-CONFIG_ZMK_PANIM_DISPLAY_SLEEP_TIMEOUT=300000  # ms without a key press; 0 never sleeps
+CONFIG_ZMK_KEEBFACE_WIDTH=30      # portrait width; max 32 on a 128x32 OLED
+CONFIG_ZMK_KEEBFACE_HEIGHT=80     # portrait height (along the long axis)
+CONFIG_ZMK_KEEBFACE_X=24          # canvas position, landscape screen coords
+CONFIG_ZMK_KEEBFACE_Y=1
+CONFIG_ZMK_KEEBFACE_FRAME_MS=125  # larger = less CPU and display traffic
+CONFIG_ZMK_KEEBFACE_INVERT=n
+CONFIG_ZMK_KEEBFACE_DISPLAY_SLEEP_TIMEOUT=300000  # ms without a key press; 0 never sleeps
 ```
 
 The animation keeps running until the display sleeps: after five minutes
@@ -644,14 +644,14 @@ projected points. CPU cost varies with the effect and canvas size.
 An effect is one C file implementing two functions:
 
 ```c
-void panim_effect_init(void);
-void panim_effect_render(struct panim_fb *fb, uint32_t frame);
+void keebface_effect_init(void);
+void keebface_effect_render(struct keebface_fb *fb, uint32_t frame);
 ```
 
-Draw with `panim_px(fb, x, y)` and `panim_line(...)` in portrait coordinates.
-Use `panim_clear_px(fb, x, y)` to erase a pixel. All three respect inversion
+Draw with `keebface_px(fb, x, y)` and `keebface_line(...)` in portrait coordinates.
+Use `keebface_clear_px(fb, x, y)` to erase a pixel. All three respect inversion
 and rotation. Shared geometry helpers are in [drawing.h](src/effects/drawing.h).
-`panim_sin()` (256-step integer sine) and `panim_rand()` (xorshift32) are
+`keebface_sin()` (256-step integer sine) and `keebface_rand()` (xorshift32) are
 provided. Add a Kconfig choice entry and a CMake line, and send a PR.
 
 Frame-based (precomputed bitmap) playback is planned.

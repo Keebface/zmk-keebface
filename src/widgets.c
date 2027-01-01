@@ -3,13 +3,13 @@
 #include <string.h>
 
 #define WIDGET_SIZE(id, label, w, h, remote, styles) enum { SIZE_##id##_W = w, SIZE_##id##_H = h };
-PANIM_WIDGETS(WIDGET_SIZE)
+KEEBFACE_WIDGETS(WIDGET_SIZE)
 #define DEFAULT_SIZE(widget, index, id, label, w, h)                                     \
     _Static_assert(index || (w == SIZE_##widget##_W && h == SIZE_##widget##_H),           \
                    #widget " size must equal its default style");
-PANIM_BATTERY_STYLES(DEFAULT_SIZE)
-PANIM_LAYER_STYLES(DEFAULT_SIZE)
-PANIM_PROFILE_STYLES(DEFAULT_SIZE)
+KEEBFACE_BATTERY_STYLES(DEFAULT_SIZE)
+KEEBFACE_LAYER_STYLES(DEFAULT_SIZE)
+KEEBFACE_PROFILE_STYLES(DEFAULT_SIZE)
 
 static uint32_t rows[24];
 static uint8_t history[16];
@@ -68,7 +68,7 @@ static void text(const char *label) {
 
 /* 5 x 5 round dots, two rows of five; the active layer's dot is filled. */
 static void dots(int active, int count) {
-    if (count > PANIM_MAX_DOTS) count = PANIM_MAX_DOTS;
+    if (count > KEEBFACE_MAX_DOTS) count = KEEBFACE_MAX_DOTS;
     for (int i = 0; i < count; i++) {
         int x = i % 5 * 6, y = count > 5 ? i / 5 * 6 : 3;
         rect(x + 1, y, 3, 1);
@@ -132,7 +132,7 @@ const uint32_t *widget_draw(int id, int style, int value, uint32_t ms, const cha
     }
     if (value > 255) value = 255;
     switch (id) {
-    case PANIM_BATTERY:
+    case KEEBFACE_BATTERY:
         if (value > 100) value = 100;
         rect(0, 1, 14, 1);
         rect(0, 8, 14, 1);
@@ -140,9 +140,9 @@ const uint32_t *widget_draw(int id, int style, int value, uint32_t ms, const cha
         rect(13, 2, 1, 6);
         rect(14, 3, 2, 4);
         rect(2, 3, value / 10, 4);
-        if (style == PANIM_BATTERY_STYLE_PERCENT) number(value, 3, 1, 31);
+        if (style == KEEBFACE_BATTERY_STYLE_PERCENT) number(value, 3, 1, 31);
         break;
-    case PANIM_LINK:
+    case KEEBFACE_LINK:
         rect(4, 0, 1, 13);
         for (int i = 0; i <= 3; i++) {
             rect(4 + i, i, 1, 1);
@@ -154,12 +154,12 @@ const uint32_t *widget_draw(int id, int style, int value, uint32_t ms, const cha
         }
         if (value) rect(9, 5, 3, 3);
         break;
-    case PANIM_LAYER:
-        if (style == PANIM_LAYER_STYLE_DOTS) {
+    case KEEBFACE_LAYER:
+        if (style == KEEBFACE_LAYER_STYLE_DOTS) {
             dots(value, count);
             break;
         }
-        if (style == PANIM_LAYER_STYLE_NAME && label && label[0]) {
+        if (style == KEEBFACE_LAYER_STYLE_NAME && label && label[0]) {
             text(label);
             break;
         }
@@ -167,15 +167,15 @@ const uint32_t *widget_draw(int id, int style, int value, uint32_t ms, const cha
         number(value % 100, 1, 2, 30);
         rect(9, 9, 3, 2);
         break;
-    case PANIM_PROFILE:
-        if (style == PANIM_PROFILE_STYLE_DOTS) {
+    case KEEBFACE_PROFILE:
+        if (style == KEEBFACE_PROFILE_STYLE_DOTS) {
             for (int i = 0; i < 5; i++) rect(i * 6, value == i ? 0 : 2, 3, value == i ? 7 : 3);
             break;
         }
         glyph(0, 1, 065644, 2); /* P and the profile, counted from 1 */
         glyph(8, 1, digits[(value + 1) % 10], 2);
         break;
-    case PANIM_WPM: {
+    case KEEBFACE_WPM: {
         /* Up to three digits, one pixel apart, then "WPM" on their baseline. */
         int right = 21;
         do {
@@ -188,7 +188,7 @@ const uint32_t *widget_draw(int id, int style, int value, uint32_t ms, const cha
         glyph(29, 5, 057755, 1);
         break;
     }
-    case PANIM_GRAPH:
+    case KEEBFACE_GRAPH:
         if (ms - last_sample >= 500) {
             memmove(history, history + 1, sizeof(history) - 1);
             history[15] = value > 120 ? 16 : 1 + value / 8;
@@ -199,7 +199,7 @@ const uint32_t *widget_draw(int id, int style, int value, uint32_t ms, const cha
             rect(i * 2, 16 - h, 1, h);
         }
         break;
-    case PANIM_MODS: {
+    case KEEBFACE_MODS: {
         static const uint16_t letters[] = {074447, 074717, 025755, 074557};
         for (int i = 0; i < 4; i++) {
             glyph(2 + 8 * i, 1, letters[i], 1);
@@ -207,22 +207,22 @@ const uint32_t *widget_draw(int id, int style, int value, uint32_t ms, const cha
         }
         break;
     }
-    case PANIM_PUP:
-    case PANIM_CAT:
-        pet(id == PANIM_CAT, value, ms);
+    case KEEBFACE_PUP:
+    case KEEBFACE_CAT:
+        pet(id == KEEBFACE_CAT, value, ms);
         break;
     }
     return rows;
 }
 
-#ifdef PANIM_WEB
+#ifdef KEEBFACE_WEB
 /* WebAssembly API: one instance per canvas, so this state belongs to one widget. */
-static uint8_t styles[PANIM_COUNT];
-static char layer_name[PANIM_LABEL_MAX + 1];
+static uint8_t styles[KEEBFACE_COUNT];
+static char layer_name[KEEBFACE_LABEL_MAX + 1];
 static int layer_count = 4;
 
 void style(int id, int index) {
-    if ((unsigned)id < PANIM_COUNT) styles[id] = index;
+    if ((unsigned)id < KEEBFACE_COUNT) styles[id] = index;
 }
 
 /* Buffer for a NUL-terminated layer name written by the page. */
@@ -231,8 +231,8 @@ char *label(void) { return layer_name; }
 void layers(int count) { layer_count = count; }
 
 const uint32_t *widget(int id, int value, uint32_t ms) {
-    layer_name[PANIM_LABEL_MAX] = 0;
-    return widget_draw(id, (unsigned)id < PANIM_COUNT ? styles[id] : 0, value, ms, layer_name,
+    layer_name[KEEBFACE_LABEL_MAX] = 0;
+    return widget_draw(id, (unsigned)id < KEEBFACE_COUNT ? styles[id] : 0, value, ms, layer_name,
                        layer_count);
 }
 #endif

@@ -130,7 +130,7 @@ describe('variant config folders', () => {
     const out = configs([v])
 
     for (const path of ['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf']) {
-      assert.doesNotMatch(out[v.id + '/' + path], /PANIM_LIVE/, path)
+      assert.doesNotMatch(out[v.id + '/' + path], /KEEBFACE_LIVE/, path)
     }
   })
 

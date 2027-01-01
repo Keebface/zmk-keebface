@@ -6,8 +6,8 @@
  * pause in between, so a message lost on the way is filled in by the next pass.
  *
  * A program on the host decides how often the design changes, so the sending is bounded here:
- * messages leave one at a time from panim_live_queue, paced by how quickly ZMK takes them
- * (panim_relay_pace), a new design waits for the pass under way, only the newest waiting design
+ * messages leave one at a time from keebface_live_queue, paced by how quickly ZMK takes them
+ * (keebface_relay_pace), a new design waits for the pass under way, only the newest waiting design
  * is sent, and every pass is followed by at least PASS_REST_MS of quiet on the link.
  *
  * SPDX-License-Identifier: MIT */
@@ -27,10 +27,10 @@
 
 /* The central's own screen bounds the peripheral's design: both halves of a keyboard almost
  * always have the same display, and the editor refuses a larger design before sending it. */
-#define PEER_MAX PANIM_LIVE_BLOB_MAX
-BUILD_ASSERT(PEER_MAX <= PANIM_RELAY_MAX, "The relay carries at most 2040 bytes");
+#define PEER_MAX KEEBFACE_LIVE_BLOB_MAX
+BUILD_ASSERT(PEER_MAX <= KEEBFACE_RELAY_MAX, "The relay carries at most 2040 bytes");
 
-#define SETTING "panim_peer/design"
+#define SETTING "kbf_peer/design"
 /* The split link is told "the first peripheral": ZMK numbers a split keyboard's one
  * peripheral 0. */
 #define SOURCE 0
@@ -54,17 +54,17 @@ static int wanted_passes;
 static void send_pass(struct k_work *item);
 static K_WORK_DELAYABLE_DEFINE(send_work, send_pass);
 
-/* panim_live_queue only: the transfer under way. */
+/* keebface_live_queue only: the transfer under way. */
 static uint8_t tx[PEER_MAX];
 static uint16_t tx_len;
 static uint8_t tx_flags;
 static int next, passes;
-static struct panim_relay_pacer pacer;
+static struct keebface_relay_pacer pacer;
 static int64_t rested_at; /* when the link may carry the next pass */
 
 /* Does nothing while the send is scheduled already. */
 static void send_later(uint32_t delay_ms) {
-    k_work_schedule_for_queue(&panim_live_queue, &send_work, K_MSEC(delay_ms));
+    k_work_schedule_for_queue(&keebface_live_queue, &send_work, K_MSEC(delay_ms));
 }
 
 static void request(int count, int delay_ms) {
@@ -87,7 +87,7 @@ static void send_pass(struct k_work *item) {
             if (dirty) {
                 memcpy(tx, peer, peer_len);
                 tx_len = peer_len;
-                tx_flags = saved ? PANIM_RELAY_KEEP : 0;
+                tx_flags = saved ? KEEBFACE_RELAY_KEEP : 0;
                 passes = wanted_passes;
                 dirty = false;
                 wanted_passes = 0;
@@ -96,10 +96,10 @@ static void send_pass(struct k_work *item) {
     }
     if (passes == 0) return;
 
-    struct panim_relay_message message;
-    panim_relay_message(tx, tx_len, tx_flags, next, &message);
+    struct keebface_relay_message message;
+    keebface_relay_message(tx, tx_len, tx_flags, next, &message);
     struct zmk_behavior_binding binding = {
-        .behavior_dev = PANIM_RELAY_BEHAVIOR,
+        .behavior_dev = KEEBFACE_RELAY_BEHAVIOR,
         .param1 = message.param1,
         .param2 = message.param2,
     };
@@ -108,9 +108,9 @@ static void send_pass(struct k_work *item) {
     /* Fails while no peripheral is connected; the next connection sends the design again. */
     int64_t start = k_uptime_get();
     zmk_split_central_invoke_behavior(SOURCE, &binding, event, true);
-    uint32_t gap = panim_relay_pace(&pacer, (uint32_t)(k_uptime_get() - start));
+    uint32_t gap = keebface_relay_pace(&pacer, (uint32_t)(k_uptime_get() - start));
 
-    if (++next < panim_relay_count(tx_len)) {
+    if (++next < keebface_relay_count(tx_len)) {
         send_later(gap);
         return;
     }
@@ -122,7 +122,7 @@ static void send_pass(struct k_work *item) {
     if (newer || passes) send_later(MAX(gap, newer ? PASS_REST_MS : PASS_GAP_MS));
 }
 
-bool panim_relay_offer(const uint8_t *blob, uint16_t len) {
+bool keebface_relay_offer(const uint8_t *blob, uint16_t len) {
     bool changed = false;
     K_SPINLOCK(&lock) {
         changed = len != peer_len || (len && memcmp(blob, peer, len) != 0);
@@ -136,7 +136,7 @@ bool panim_relay_offer(const uint8_t *blob, uint16_t len) {
     return changed;
 }
 
-size_t panim_relay_latest(uint8_t *out) {
+size_t keebface_relay_latest(uint8_t *out) {
     size_t len;
     K_SPINLOCK(&lock) {
         len = peer_len;
@@ -147,21 +147,21 @@ size_t panim_relay_latest(uint8_t *out) {
 
 #if IS_ENABLED(CONFIG_SETTINGS)
 /* What flash holds for the peer, 0 bytes when nothing is stored; compared byte for byte, as in
- * panim_live_write(). */
+ * keebface_live_write(). */
 static uint8_t stored[PEER_MAX];
 static uint16_t stored_len;
 #endif
 
-int panim_relay_write(bool keep) {
+int keebface_relay_write(bool keep) {
     int err = -ENOTSUP;
 #if IS_ENABLED(CONFIG_SETTINGS)
-    BUILD_ASSERT(PEER_MAX <= PANIM_LIVE_SCRATCH);
-    uint8_t *blob = panim_live_scratch;
-    static struct panim_bucket budget = {.refill_ms = PANIM_STORE_REFILL_MS,
-                                         .burst = PANIM_STORE_BURST};
-    size_t len = keep ? panim_relay_latest(blob) : 0;
+    BUILD_ASSERT(PEER_MAX <= KEEBFACE_LIVE_SCRATCH);
+    uint8_t *blob = keebface_live_scratch;
+    static struct keebface_bucket budget = {.refill_ms = KEEBFACE_STORE_REFILL_MS,
+                                         .burst = KEEBFACE_STORE_BURST};
+    size_t len = keep ? keebface_relay_latest(blob) : 0;
     if (len != stored_len || memcmp(blob, stored, len) != 0) {
-        if (!panim_bucket_take(&budget, k_uptime_get_32())) return -EBUSY;
+        if (!keebface_bucket_take(&budget, k_uptime_get_32())) return -EBUSY;
         err = len ? settings_save_one(SETTING, blob, len) : settings_delete(SETTING);
         if (err) return err;
         memcpy(stored, blob, len);
@@ -182,7 +182,7 @@ int panim_relay_write(bool keep) {
     return err;
 }
 
-void panim_relay_start(void) {
+void keebface_relay_start(void) {
     /* A wired split has no connection event; the peripheral powers up with this half. */
     request(CONNECT_PASSES, CONNECT_DELAY_MS);
 }
@@ -206,17 +206,17 @@ static void disconnected(struct bt_conn *conn, uint8_t reason) {
     if (to_peer(conn) && atomic_get(&peers) > 0) atomic_dec(&peers);
 }
 
-BT_CONN_CB_DEFINE(panim_relay_conn) = {
+BT_CONN_CB_DEFINE(keebface_relay_conn) = {
     .connected = connected,
     .disconnected = disconnected,
 };
 
-bool panim_relay_connected(void) {
+bool keebface_relay_connected(void) {
     return atomic_get(&peers) > 0;
 }
 #else
 /* A wired split cannot tell: the peripheral is assumed present. */
-bool panim_relay_connected(void) {
+bool keebface_relay_connected(void) {
     return true;
 }
 #endif
@@ -232,5 +232,5 @@ static int on_setting(const char *name, size_t len, settings_read_cb read_cb, vo
     stored_len = len;
     return 0;
 }
-SETTINGS_STATIC_HANDLER_DEFINE(panim_peer, "panim_peer", NULL, on_setting, NULL, NULL);
+SETTINGS_STATIC_HANDLER_DEFINE(keebface_peer, "kbf_peer", NULL, on_setting, NULL, NULL);
 #endif

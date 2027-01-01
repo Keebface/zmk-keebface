@@ -124,15 +124,15 @@ describe('keebface shield in the module', () => {
     for (const line of ['CONFIG_ZMK_DISPLAY=y', 'CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y',
       'CONFIG_ZMK_DISPLAY_WORK_QUEUE_DEDICATED=y', 'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_STACK_SIZE=4096',
       'CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7', 'CONFIG_LV_Z_MEM_POOL_SIZE=8192', 'CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE=n',
-      'CONFIG_NICE_VIEW_WIDGET_STATUS=n', 'CONFIG_ZMK_PANIM=y', 'CONFIG_ZMK_PANIM_LAYOUT=y', 'CONFIG_ZMK_PANIM_LIVE=y']) {
+      'CONFIG_NICE_VIEW_WIDGET_STATUS=n', 'CONFIG_ZMK_KEEBFACE=y', 'CONFIG_ZMK_KEEBFACE_LAYOUT=y', 'CONFIG_ZMK_KEEBFACE_LIVE=y']) {
       assert.ok(conf.includes(line), line)
     }
   })
 
   it('gives live mode its USB serial port in the overlay', () => {
     const overlay = read('keebface.overlay')
-    assert.match(overlay, /panim,live-uart = &panim_live_uart;/)
-    assert.match(overlay, /&zephyr_udc0 \{\s+panim_live_uart: panim_live_uart \{\s+compatible = "zephyr,cdc-acm-uart";/)
+    assert.match(overlay, /keebface,live-uart = &keebface_live_uart;/)
+    assert.match(overlay, /&zephyr_udc0 \{\s+keebface_live_uart: kbf_live_uart \{\s+compatible = "zephyr,cdc-acm-uart";/)
   })
 })
 

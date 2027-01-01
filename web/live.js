@@ -11,7 +11,7 @@ export const GAP_MS = 1000
 export const request = {hello:1, set:2, save:3, reset:4, get:5, peerSet:7, peerSave:8, peerReset:9, peerGet:10}
 /** Bits of the last hello byte; firmware from before these requests sends no such byte. */
 export const helloFlag = {peer:2, peerConnected:4}
-/** Reply status bytes, as enum panim_wire_status in the firmware. */
+/** Reply status bytes, as enum keebface_wire_status in the firmware. */
 export const status = {ok:0, badDesign:1, unknownType:2, failed:3}
 /** ZMK's USB vendor and product id, to offer only keyboards in the browser's port list. */
 export const usbFilter = {usbVendorId:0x1d50, usbProductId:0x615e}
@@ -23,7 +23,7 @@ const designErrors = ['', 'unknown design version', 'design cut short', 'unknown
   'animation outside the display', 'frame time out of range', 'widget unknown or outside the display',
   'wrong length', 'image padding not empty']
 
-/** CRC-16/CCITT-FALSE, as panim_crc16() in the firmware. */
+/** CRC-16/CCITT-FALSE, as keebface_crc16() in the firmware. */
 export function crc16(bytes, crc = 0xffff) {
   for (const byte of bytes) {
     crc ^= byte << 8
@@ -148,7 +148,7 @@ export const NO_ANSWER = 'The keyboard did not answer'
  */
 export const connectError = error => error?.message === NO_ANSWER
   ? 'The keyboard did not answer. If it listed two ports, this was ZMK Studio\'s: connect again and pick the other one. ' +
-    'Otherwise its firmware has no live mode (CONFIG_ZMK_PANIM_LIVE).'
+    'Otherwise its firmware has no live mode (CONFIG_ZMK_KEEBFACE_LIVE).'
   : String(error?.message ?? error)
 
 /**
@@ -235,7 +235,7 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
 }
 
 /**
- * The largest blob the keyboard accepts, from its hello: PANIM_DESIGN_MAX for its display. The central keeps
+ * The largest blob the keyboard accepts, from its hello: KEEBFACE_DESIGN_MAX for its display. The central keeps
  * the peripheral's design in a buffer of the same size.
  */
 export const capacity = hello => 10 + 4 * hello.widgets + Math.ceil(hello.w * hello.h / 8)
