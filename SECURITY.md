@@ -2,7 +2,7 @@
 
 To report a vulnerability in the firmware module or in Keebface Studio, use
 **Report a vulnerability** on the
-[Security tab](https://github.com/delneet/zmk-peripheral-animations/security)
+[Security tab](https://github.com/keebface/zmk-keebface/security)
 of this repository. The report stays private until it is resolved.
 
 Please do not open a public issue for a vulnerability.

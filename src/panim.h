@@ -1,5 +1,5 @@
 /*
- * zmk-peripheral-animations — runtime-rendered animation framework.
+ * zmk-keebface — runtime-rendered animation framework.
  *
  * Effects render in PORTRAIT coordinates (x: 0..PANIM_W, y: 0..PANIM_H,
  * y down), the way you look at a vertically mounted keyboard display.
@@ -27,7 +27,7 @@ struct panim_fb;
 #else
 #include <lvgl.h>
 #if LVGL_VERSION_MAJOR < 9
-#error "zmk-peripheral-animations needs ZMK main (Zephyr 4.1, LVGL 9); ZMK v0.3 is not supported"
+#error "zmk-keebface needs ZMK main (Zephyr 4.1, LVGL 9); ZMK v0.3 is not supported"
 #endif
 #define PANIM_CAPACITY(n) (n)
 

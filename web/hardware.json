@@ -1,6 +1,6 @@
 {
   "zmk": "603bc3c75759ae59ead26d7e772f91157833a2e8",
-  "module": {"name": "zmk-peripheral-animations", "owner": "delneet", "revision": "main"},
+  "module": {"name": "zmk-keebface", "owner": "keebface", "revision": "main"},
   "miryoku": {"revision": "559aa4beae75cb3206ab411b7da2adb9665c6896"},
   "keyboards": [
     {"id": "corne5", "name": "Corne 5 (5 columns)", "shield": "corne", "mapping": "42/corne", "verified": true},

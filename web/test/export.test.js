@@ -314,7 +314,7 @@ describe('west.yml', () => {
       remote: "zmkfirmware"
       revision: "0123456789abcdef0123456789abcdef01234567"
       import: app/west.yml
-    - name: "zmk-peripheral-animations"
+    - name: "zmk-keebface"
       remote: "example"
       revision: "main"
   self:
@@ -326,7 +326,7 @@ describe('west.yml', () => {
     const hardware = {...fx.hardware(), module:{...fx.hardware().module, revision:'89abcdef0123456789abcdef0123456789abcdef'}}
     const text = exporter(fx.widgets(), hardware).files(fx.design())['config/west.yml']
 
-    assert.match(text, /- name: "zmk-peripheral-animations"\n      remote: "example"\n      revision: "89abcdef0123456789abcdef0123456789abcdef"\n/)
+    assert.match(text, /- name: "zmk-keebface"\n      remote: "example"\n      revision: "89abcdef0123456789abcdef0123456789abcdef"\n/)
   })
 
   it('adds the upstream Miryoku remote and pinned project with the Miryoku keymap', () => {
@@ -878,7 +878,7 @@ describe('additions to an existing zmk-config', () => {
 
     assert.equal(projects.text, '    - name: "zmk"\n      remote: "zmkfirmware"\n' +
       '      revision: "0123456789abcdef0123456789abcdef01234567"\n      import: app/west.yml\n' +
-      '    - name: "zmk-peripheral-animations"\n      remote: "example"\n      revision: "main"\n')
+      '    - name: "zmk-keebface"\n      remote: "example"\n      revision: "main"\n')
     assert.ok(files(fx.design())['config/west.yml'].includes(projects.text))
   })
 
@@ -1184,7 +1184,7 @@ describe('Miryoku fork', () => {
 
     for (const side of ['left', 'right']) {
       assert.ok(text.includes(`  ${side}:\n    uses: ./.github/workflows/main.yml\n    with:\n      board: '["nice_nano//zmk"]'\n` +
-        `      shield: '["corne_${side} nice_view_adapter nice_view keebface"]'\n      modules: '["example/zmk-peripheral-animations/main"]'\n` +
+        `      shield: '["corne_${side} nice_view_adapter nice_view keebface"]'\n      modules: '["example/zmk-keebface/main"]'\n` +
         `      branches: '["zmkfirmware/zmk/main"]'\n`))
     }
   })
@@ -1192,13 +1192,13 @@ describe('Miryoku fork', () => {
   it('takes the module at its branch or tag as hardware.json names it', () => {
     const hardware = {...fx.hardware(), module:{...fx.hardware().module, revision:'v1.2'}}
 
-    assert.match(fork(fx.design(), hardware).pieces[0].text, /modules: '\["example\/zmk-peripheral-animations\/v1\.2"\]'/)
+    assert.match(fork(fx.design(), hardware).pieces[0].text, /modules: '\["example\/zmk-keebface\/v1\.2"\]'/)
   })
 
   it('takes the module at main for a pinned commit, which git clone -b cannot take, and says so', () => {
     const [piece] = fork(fx.design(), pinned()).pieces
 
-    assert.match(piece.text, /modules: '\["example\/zmk-peripheral-animations\/main"\]'/)
+    assert.match(piece.text, /modules: '\["example\/zmk-keebface\/main"\]'/)
     assert.match(piece.note, new RegExp('cannot take the commit ' + 'f'.repeat(40)))
   })
 
