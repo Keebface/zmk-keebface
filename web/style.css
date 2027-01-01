@@ -327,6 +327,28 @@ form label .warn{font:12px "IBM Plex Sans",sans-serif;letter-spacing:0}
 .badge.ok{color:var(--ok);border-color:#a6e3a180;background:#a6e3a112}
 .badge.warn{color:var(--warn);border-color:#fab38780;background:#fab38712;font-size:10px;line-height:1.4}
 
+/* Flash wizard: numbered steps with the half's colour (sky left, mauve right) on the numbers. */
+dialog.flash{width:min(540px,94vw)}
+.flash .line.start{justify-content:flex-start;flex-wrap:wrap}
+.flash-steps{--ink:var(--accent);margin:0;padding:0;list-style:none;counter-reset:step;display:grid;gap:16px}
+.flash-steps.right{--ink:var(--accent-2)}
+.flash-steps>li{counter-increment:step;display:grid;gap:10px;justify-items:start;padding-left:38px;position:relative;line-height:1.55;color:var(--dim)}
+.flash-steps>li:before{content:counter(step);position:absolute;left:0;top:0;width:24px;height:24px;display:grid;place-items:center;
+ font:12px var(--mono);color:var(--ink);border:1px solid var(--ink)}
+.flash-steps b{color:var(--text);font-weight:400}
+/* A download is a link, so that it works without script and the browser offers its own download controls. */
+a.button{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;min-height:34px;border:1px solid var(--highlight);border-radius:1px;
+ background:var(--highlight);color:var(--bg);font:700 13px var(--title);text-transform:uppercase;letter-spacing:.06em;text-decoration:none;transition:background-color .12s}
+a.button:hover{background:#fbecc8}
+details{border-top:1px solid var(--surface0);padding-top:12px}
+summary{cursor:pointer;color:var(--text)}
+details[open] summary{margin-bottom:12px}
+details ol{margin:0;padding-left:20px;color:var(--dim);line-height:1.55}
+#flash-status:empty{display:none}
+/* The heading takes the focus only so that a new step is read out; it is not a control. */
+dialog h2[tabindex]:focus{outline:none}
+#flash-status{color:var(--text)}
+
 #toast{position:fixed;inset:auto auto 52px 50%;margin:0;transform:translateX(-50%);padding:11px 18px 11px 16px;font:12px var(--mono);color:var(--text);z-index:8;
  background:var(--panel-2);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:1px}
 

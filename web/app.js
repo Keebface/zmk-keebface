@@ -9,6 +9,7 @@ import {resize} from './image.js'
 import {halfModel,halfSvg,keyForCode} from './keyboard.js'
 import {drawBits,uploadDialog,drawDialog} from './paint.js'
 import {capacity,connectedHalves,decodeDesign,encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
+import {bootloaderInfo,fetchFirmware,fileName,loadManifest,match,prebuiltKeymaps,restartOutcome} from './flash.js'
 
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
@@ -470,7 +471,8 @@ function dialog(heading,body,apply,label) {
     if (apply && apply(new FormData(form))===false) return
     $('modal').close()
   }
-  $('modal').showModal()
+  // The flash wizard draws its next step into the dialog that is already open.
+  if (!$('modal').open) $('modal').showModal()
   return form
 }
 function numeric(label,name,value,min,max) {
@@ -628,7 +630,8 @@ $('help').onclick=()=>dialog('Keebface Studio',`
   <p>Drag any item. Drag the corners of an animation to resize it. Items snap to the display and to each other; hold Alt while dragging, or switch off the magnet, to place freely. Select covered items in Layers. Widgets draw over the animation in the order shown. Battery, Layer and BT profile have styles in the inspector.</p>
   <p>Arrows move one pixel, Shift moves five. Delete removes. Space pauses. Use ⌘/Ctrl Z to undo and Shift Z with the same modifier to redo. While you are typing, Space and Backspace count as typing instead.</p>
   <p>Typing on the page drives the WPM and Modifiers widgets live; the readout below the displays says live or simulated. The keyboard button shows both halves at real size, with the keys you press lit.</p>
-  <p>Use the display buttons for resolution and roles. Sync labels mark simulated central data unavailable on a peripheral. Save design downloads the design as JSON. Export firmware picks keyboard, controller and keymap and downloads a zmk-config folder that GitHub Actions builds into .uf2 files, or shows what to add to the zmk-config you already have.</p>
+  <p>Use the display buttons for resolution and roles. Sync labels mark simulated central data unavailable on a peripheral. Save design downloads the design as JSON.</p>
+  <p>Get firmware walks you through copying ready-made firmware onto each half, then changing the design live over USB. To build your own firmware, choose Export a zmk-config there: it downloads a zmk-config folder that GitHub Actions builds into .uf2 files, or shows what to add to the zmk-config you already have.</p>
   <p>Widget concepts and performance guidance from Marcos Chow Castro’s zmk-nice-oled. Original sprites and shared C renderers.</p>`)
 $('search').oninput=library
 for (const id of ['effects','widgets','images']) $(id).onclick=()=>{
@@ -647,7 +650,7 @@ function download(data,type,suffix) {
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 $('save').onclick=()=>download(JSON.stringify(shareable(doc),null,2),'application/json','.json')
-$('modal').onclose=()=>$('modal').classList.remove('wide')
+$('modal').onclose=()=>$('modal').classList.remove('wide','flash')
 
 // Keyboard and controller selects, shared by the Keyboard and Export dialogs.
 const hardwareFields='<label>Keyboard<select id="keyboard"></select></label><label>Controller<select id="controller"></select></label><p id="tested"></p>'
@@ -668,8 +671,11 @@ function hardwareSelects(after=()=>{}) {
   tested()
 }
 function board() {
-  dialog('Keyboard',`<p>Pick the keyboard and controller you build for. The keyboard view and the firmware export use them.</p>
-    ${hardwareFields}<p class="note">You can change this later here or in Export firmware.</p>`)
+  // On the first visit the keyboard most likely runs other firmware: offer the flash wizard straight away.
+  dialog('Keyboard',`<p>Pick the keyboard and controller you build for. The keyboard view and the firmware use them.</p>
+    ${hardwareFields}<p class="note">You can change this later here or in Get firmware.</p>
+    ${firstVisit?'<p class="note">Keyboard not running Keebface firmware yet? Get firmware walks you through putting it on.</p>':''}`,
+    firstVisit ? ()=>{flash();return false} : null,'Get firmware')
   hardwareSelects()
 }
 $('board').onclick=board
@@ -686,10 +692,10 @@ function copy(pre,button) {
 }
 // New repository or Add to my zmk-config; kept while the page is open.
 let exportMode='repo'
-$('export').onclick=()=>{
+function exportDialog() {
   let shown='config/@_left.conf', keymap=doc.build.keymap
   const field=(id,text,placeholder)=>`<label>${text}<input id="${id}" placeholder="${placeholder}" autocomplete="off" spellcheck="false"><span class="warn" id="${id}-why" hidden></span></label>`
-  const form=dialog('Export firmware',`<div class="tabs modes"><button type="button" id="mode-repo">New repository</button><button type="button" id="mode-add">Add to my zmk-config</button></div>
+  const form=dialog('Export a zmk-config',`<div class="tabs modes"><button type="button" id="mode-repo">New repository</button><button type="button" id="mode-add">Add to my zmk-config</button></div>
     <div class="export-grid"><div>
       <h3>Hardware</h3>
       ${hardwareFields}
@@ -862,6 +868,210 @@ $('export').onclick=()=>{
   $('copy').onclick=()=>copy($('code'),$('copy'))
   apply()
 }
+
+// Flash wizard: ready-made firmware from the published site (firmware/ next to index.html, made by CI), copied
+// onto each half, then the design sent over USB. The right half goes first, so that the left, central half is
+// the one still plugged in at the end, and so that a keyboard restarted from here still reaches the right half.
+const flashOrder=[1,0], sideIds=['left','right']
+let firmware=null, flashing=null
+const fetched=new Map()
+/** A file of the list, fetched once and checked against its size, with a download address for it. */
+async function firmwareFile(entry) {
+  if (!fetched.has(entry.path)) {
+    const bytes=await fetchFirmware(fetch,location.href,entry)
+    // The link serves the checked bytes, not a second download that could differ.
+    fetched.set(entry.path,{bytes,name:fileName(entry),url:URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}))})
+  }
+  return fetched.get(entry.path)
+}
+function flash(step=0) {
+  const shown=$('modal').open
+  $('modal').classList.add('flash')
+  ;[flashHardware,flashHalf,flashHalf,flashConnect][step](step)
+  if (step) {
+    const back=document.createElement('button')
+    back.type='button'
+    back.textContent='Back'
+    back.onclick=()=>flash(step-1)
+    $('cancel').after(back)
+  }
+  if (shown) {
+    // A new step replaces the old one under the focus: move it to the heading, which is read out.
+    const heading=$('form').querySelector('h2')
+    heading.tabIndex=-1
+    heading.focus()
+  }
+}
+const flashStatus = text => { $('flash-status').textContent=text }
+const downloadLink = (file,text) => `<a class="button" href="${file.url}" download="${file.name}">${icon('download')}${text}</a>`
+function flashHardware() {
+  const form=dialog('Get firmware',`<p>Put Keebface firmware on your keyboard once: no GitHub account, no build. You copy one file onto each half. After that you change the design live over USB.</p>
+    ${hardwareFields}
+    ${[0,1].map(n=>`<div class="line">${names[n]} display<span class="mini">${displayName(doc.sides[n])} · ${doc.sides[n].w}×${doc.sides[n].h}</span></div>`).join('')}
+    <label>Keymap<select id="flash-keymap"></select></label>
+    <div class="stack" id="flash-match" role="status"></div>
+    <div class="line" id="own-build"><span class="note">Your own keymap or build?</span><button type="button" id="to-export">Export a zmk-config</button></div>`,
+    ()=>{next();return false},'Next')
+  const primary=form.querySelector('.primary')
+  let found=null, manifest=null, asked=0
+  const toExport=()=>{$('modal').classList.remove('flash');exportDialog()}
+  $('to-export').onclick=toExport
+  function show(lines,className) {
+    $('flash-match').replaceChildren(...lines.map(text=>{
+      const p=document.createElement('p')
+      p.className=className
+      p.textContent=text
+      return p
+    }))
+  }
+  async function check() {
+    const ask=++asked
+    found=null
+    primary.disabled=true
+    primary.textContent='Next'
+    $('own-build').hidden=false
+    show(['Looking for ready-made firmware…'],'note')
+    firmware??=loadManifest(fetch,location.href,hardware)
+    const result=await firmware
+    if (ask!==asked) return
+    // A failed request is tried again on the next check.
+    if (result.problem) firmware=null
+    manifest=result.manifest
+    const {variant,reasons}=manifest ? match(manifest,doc,hardware) : {reasons:[result.problem]}
+    primary.disabled=false
+    if (reasons) {
+      // No ready-made firmware: the export builds firmware for any design, so it becomes the main action.
+      $('own-build').hidden=true
+      primary.textContent='Export a zmk-config'
+      show(reasons,'warn')
+      const note=document.createElement('p')
+      note.className='note'
+      note.textContent='Export a zmk-config builds firmware for this design in a GitHub repository of your own.'
+      return $('flash-match').append(note)
+    }
+    found=variant
+    show(['Ready-made firmware: '+[find('keyboards',variant.keyboard).name,find('controllers',variant.controller).name,variant.display,keymaps[variant.keymap]].join(' · ')+'.',
+      'Built from ZMK '+manifest.zmk.slice(0,7)+' and this module at '+manifest.module.slice(0,7)+', with live mode on.'],'note')
+  }
+  async function next() {
+    if (!found) return toExport()
+    const variant=found
+    primary.disabled=true
+    primary.textContent='Loading files…'
+    try {
+      const files={left:await firmwareFile(variant.halves.left),right:await firmwareFile(variant.halves.right)}
+      // The settings reset file is only for troubleshooting: without it the wizard still goes on.
+      const entry=manifest.settingsReset[variant.controller]
+      const reset=entry ? await firmwareFile(entry).catch(()=>null) : null
+      flashing={variant,files,reset}
+      flash(1)
+    } catch (error) {
+      show([error.message],'warn')
+      primary.disabled=false
+      primary.textContent='Try again'
+    }
+  }
+  hardwareSelects(check)
+  const keymapChoices=prebuiltKeymaps.includes(doc.build.keymap) ? prebuiltKeymaps : [...prebuiltKeymaps,doc.build.keymap]
+  choose($('flash-keymap'),keymapChoices.map(k=>[k,keymaps[k]]),doc.build.keymap,v=>doc.build.keymap=v,check)
+  check()
+}
+/**
+ * Copies a firmware file onto a UF2 bootloader drive with the File System Access API (Chrome and Edge on a
+ * computer); returns what to tell the user, or '' when the user cancelled. Chromium writes to a temporary
+ * file beside the target and renames it on close(). The bootloader flashes UF2 blocks as they arrive, under
+ * any file name, and restarts after the last one, so the drive can vanish before the write or the close
+ * finishes: once writing has begun, an error does not mean that flashing failed, and the user checks the drive.
+ */
+async function copyToDrive(file) {
+  let folder
+  try { folder=await showDirectoryPicker({id:'uf2-drive',mode:'readwrite'}) } catch (error) {
+    return error.name==='AbortError' ? '' : 'The drive could not be opened: '+error.message
+  }
+  // Only a bootloader drive has this file: a folder picked by mistake gets nothing written to it.
+  const info=await folder.getFileHandle('INFO_UF2.TXT').then(h=>h.getFile()).then(f=>f.slice(0,64).text()).catch(()=>'')
+  if (!bootloaderInfo(info)) return 'This is not the bootloader drive: it has no INFO_UF2.TXT. Pick the drive that appeared after the double-tap.'
+  let stream
+  try { stream=await (await folder.getFileHandle(file.name,{create:true})).createWritable() } catch (error) {
+    return 'The file could not be written: '+error.message+' Drag the downloaded file onto the drive instead.'
+  }
+  try {
+    await stream.write(file.bytes)
+    await stream.close()
+  } catch { /* The drive left while writing: the usual end of a flash. */ }
+  return 'Copied. When the drive has disappeared, this half has its new firmware. When the drive is still there, drag the downloaded file onto it.'
+}
+function flashHalf(step) {
+  const n=flashOrder[step-1], side=sideIds[n], file=flashing.files[side]
+  const peer=n!==doc.central
+  // In a frame another site could steer the clicks: nothing that reaches the keyboard or a drive runs there.
+  const framed=window.top!==window.self
+  const restartable=!framed && keyboard?.hello.bootloader && (!peer || keyboard.hello.peer)
+  const direct=!framed && !!window.showDirectoryPicker
+  const drive=doc.build.controller.startsWith('nice_nano') ? ', named NICENANO' : ''
+  dialog('Flash the '+side+' half',`<p class="mini">Step ${step+1} of 4</p>
+    <ol class="flash-steps ${side}">
+      <li><b>Start its bootloader.</b> ${restartable ? 'The keyboard is connected: restart this half from here. A USB drive appears'+drive+'.<button type="button" id="restart">Restart into bootloader</button>'
+        : 'Connect the '+side+' half to this computer with a USB cable. Double-tap its reset button quickly: a USB drive appears'+drive+'.'}</li>
+      <li><b>Copy the firmware onto the drive.</b> Download the file, then drag it onto the drive.
+        ${downloadLink(file,'Download '+side+' half')}
+        ${framed ? '<span class="note">To write the file straight onto the drive, open Keebface Studio in its own tab.</span>' : ''}
+        ${direct ? `<span class="line"><button type="button" id="direct">${icon('usb')}Copy to the drive</button><span class="badge warn">Experimental</span></span>
+          <span class="note">Writes the file straight onto the drive: pick the drive and allow editing. Not yet tried on a keyboard; the download always works.</span>` : ''}</li>
+      <li><b>Wait for the drive to disappear.</b> The half then has its new firmware and restarts. Your computer may warn that the drive was not ejected properly: that is expected.</li>
+    </ol>
+    <p class="note">No drive? Double-tap faster, and use a cable that carries data: some cables only charge.</p>
+    <p id="flash-status" role="status"></p>`,()=>{flash(step+1);return false},'Done, next')
+  if (direct) $('direct').onclick=async()=>{
+    const message=await copyToDrive(file)
+    if (message) flashStatus(message)
+  }
+  if (restartable) $('restart').onclick=async()=>{
+    $('restart').disabled=true
+    if (!peer) keyboard.restarting=true
+    try { await (peer ? keyboard.connection.peer.bootloader() : keyboard.connection.bootloader()) } catch (error) {
+      const problem=restartOutcome(error,peer)
+      if (problem) {
+        if (keyboard) keyboard.restarting=false
+        $('restart').disabled=false
+        return flashStatus(problem)
+      }
+    }
+    // The central half has left USB: forget the connection without reporting it as lost.
+    if (!peer) unplugged()
+    flashStatus('The '+side+' half restarts into its bootloader. Copy the file when the drive appears.')
+  }
+}
+function flashConnect() {
+  const reset=flashing.reset, framed=window.top!==window.self
+  dialog('Connect the keyboard',`<p class="mini">Step 4 of 4</p>
+    <p>Keep only the left half connected by USB. Keebface Studio sends it your design, and the left half passes the right half's design on over the link between the halves: the right half needs no cable.</p>
+    ${framed ? '<p class="warn">This page is shown inside another site. Open Keebface Studio in its own tab to connect the keyboard.</p>'
+      : navigator.serial ? '' : '<p class="warn">Connecting needs Web Serial: Chrome or Edge on a computer. The firmware works without it.</p>'}
+    <div class="line start"><button type="button" class="primary" id="flash-connect">${icon('usb')}Connect keyboard</button><button type="button" class="primary" id="flash-save" hidden>${icon('keep')}Save to keyboard</button></div>
+    <p id="flash-status" role="status"></p>
+    <details><summary>The halves do not pair</summary><div class="stack">
+      <p>When only the left half types, or the right half stays blank: clear the stored pairing. This also removes the Bluetooth pairings with your computers; pair them again afterwards.</p>
+      <ol><li>Flash the settings reset file onto both halves, the same way as the firmware.</li><li>Flash the firmware onto both halves again.</li></ol>
+      ${reset ? downloadLink(reset,'Download settings reset') : '<p class="warn">This site has no settings reset file for this controller.</p>'}
+    </div></details>`)
+  const state=()=>{
+    $('flash-connect').hidden=!!keyboard
+    $('flash-connect').disabled=framed || !navigator.serial
+    $('flash-save').hidden=framed || !keyboard
+    flashStatus(keyboard ? connectedHalves(keyboard.hello,names[doc.central],names[1-doc.central])+' The keyboard shows your design. Save to keyboard keeps it after a restart.' : '')
+  }
+  $('flash-connect').onclick=async()=>{
+    // The keyboard shows the design built into the firmware: send the editor's design instead of loading that one.
+    if (!keyboard) await connect(false)
+    state()
+    if (keyboard) $('flash-save').focus()
+  }
+  $('flash-save').onclick=()=>$('keep').click()
+  state()
+}
+$('firmware').onclick=()=>flash()
+
 $('open').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
   const file=e.target.files[0]
@@ -966,6 +1176,8 @@ addEventListener('blur',unlight)
 let keyboard=null
 function unplugged(message) {
   if (!keyboard) return
+  // A half restarting into its bootloader on request leaves USB on purpose.
+  if (keyboard.restarting) message=''
   keyboard.transport.close()
   keyboard=null
   $('connect').setAttribute('aria-pressed',false)
@@ -997,7 +1209,8 @@ function load(n,blob) {
     return true
   } catch { return false }
 }
-async function connect() {
+/** Connects to the keyboard. `adopt`: load the designs the keyboard shows into the editor first. */
+async function connect(adopt=true) {
   if (keyboard) return unplugged('Keyboard disconnected. It keeps showing the last design until it restarts.')
   if (!navigator.serial) return toast('Live push needs Web Serial: use Chrome or Edge on a computer.')
   let port
@@ -1012,9 +1225,9 @@ async function connect() {
     const problem=mismatch(hello,doc.sides[doc.central],Object.keys(effectIds).length,Object.keys(widgets).length)
     if (problem) throw Error(problem)
     // Start from what the keyboard shows, so that connecting does not replace it.
-    if (load(doc.central,await connection.get().catch(()=>[]))) loaded.push(doc.central)
+    if (adopt && load(doc.central,await connection.get().catch(()=>[]))) loaded.push(doc.central)
     // An empty blob: the peripheral shows its own built-in design, which the central cannot tell.
-    if (hello.peer && load(1-doc.central,await connection.peer.get().catch(()=>[]))) loaded.push(1-doc.central)
+    if (adopt && hello.peer && load(1-doc.central,await connection.peer.get().catch(()=>[]))) loaded.push(1-doc.central)
     const lost=error=>unplugged(error.message)
     keyboard={transport,connection,hello,push:pusher(connection.set,lost),
       peerPush:hello.peer ? pusher(connection.peer.set,lost) : null}
@@ -1028,14 +1241,14 @@ async function connect() {
   $('keep').hidden=false
   const live=keyboard.hello.peer ? [doc.central,1-doc.central] : [doc.central]
   const which=list=>list.map(n=>names[n].toLowerCase()).join(' and ')
-  const unread=live.filter(n=>!loaded.includes(n))
+  const unread=adopt ? live.filter(n=>!loaded.includes(n)) : []
   toast(connectedHalves(keyboard.hello,names[doc.central],names[1-doc.central])+' '+
     (loaded.length ? 'Loaded the '+which(loaded)+' display'+(loaded.length>1?'s':'')+' from the keyboard. ' : '')+
     (unread.length ? 'The '+which(unread)+' display'+(unread.length>1?'s':'')+' could not be read and now follow'+(unread.length>1?'':'s')+' the editor.'
       : 'The keyboard now follows the editor.'))
   pushDesign()
 }
-$('connect').onclick=connect
+$('connect').onclick=()=>connect()
 // Another site can show this page in a frame and steer clicks onto it: no keyboard access there.
 if (top!==self) for (const id of ['connect','keep']) {
   $(id).disabled=true
