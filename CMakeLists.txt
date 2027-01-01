@@ -4,7 +4,7 @@ if(CONFIG_ZMK_PANIM)
     zephyr_library_include_directories(${APPLICATION_SOURCE_DIR}/include)
     zephyr_library_include_directories(src)
 
-    zephyr_library_sources(src/panim.c src/raster.c src/screen.c)
+    zephyr_library_sources(src/panim.c src/raster.c src/canvas.c src/screen.c)
     zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LAYOUT src/layout.c src/widgets.c)
     zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LIVE src/design.c src/wire.c src/live.c)
     zephyr_library_sources_ifdef(CONFIG_ZMK_PANIM_LIVE_USB src/live_usb.c)

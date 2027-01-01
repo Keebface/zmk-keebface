@@ -41,6 +41,8 @@ compile_module("live", ["scripts/live-shim.c", "src/design.c", "src/wire.c", "sr
                 "relay_len", "relay_flags"],
                Path("web/test"))
 compile_module("widgets", ["src/widgets.c"], ["widget", "style", "label", "layers"])
+compile_module("canvas", ["scripts/canvas-shim.c", "src/canvas.c"], ["buffer", "panim_fill_area", "panim_hash"],
+               Path("web/test"))
 
 header = Path("src/widgets.h").read_text()
 styles = {}

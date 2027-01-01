@@ -89,6 +89,9 @@ static struct panim_fb fb = {.buf = cbuf};
 static lv_obj_t *canvas;
 static lv_timer_t *timer;
 static uint32_t frame_no;
+/* The canvas as last handed to LVGL: a tick that leaves it unchanged sends nothing to the
+ * display. */
+static uint32_t shown_hash;
 
 static void put_pixel(struct panim_fb *f, int x, int y, panim_pixel_t color) {
     if (x < 0 || x >= PANIM_W || y < 0 || y >= PANIM_H) {
@@ -149,29 +152,26 @@ static void panim_tick(lv_timer_t *t) {
     if (STILL && frame_no) {
 #ifdef CONFIG_ZMK_PANIM_LAYOUT
         panim_layout_draw(cbuf, SCREEN_FG, SCREEN_BG, k_uptime_get_32());
-        lv_obj_invalidate(canvas);
 #endif
-        return;
-    }
-    for (int i = 0; i < WIDTH * HEIGHT; i++) {
-        cbuf[i] = SCREEN_BG;
-    }
-    if (!HIDE) {
-#ifdef CONFIG_ZMK_PANIM_LAYOUT
-        if (INVERT) {
-            for (int x = 0; x < PANIM_W; x++) {
-                for (int y = 0; y < PANIM_H; y++) {
-                    panim_clear_px(&fb, x, y);
-                }
-            }
+    } else {
+        for (int i = 0; i < WIDTH * HEIGHT; i++) {
+            cbuf[i] = SCREEN_BG;
         }
-#endif
-        effect_render(&fb, frame_no++);
-    }
+        if (!HIDE) {
 #ifdef CONFIG_ZMK_PANIM_LAYOUT
-    panim_layout_draw(cbuf, SCREEN_FG, SCREEN_BG, k_uptime_get_32());
+            if (INVERT) panim_fill_area(cbuf, HEIGHT, LEFT, TOP, PANIM_W, PANIM_H, PANIM_BG);
 #endif
-    lv_obj_invalidate(canvas);
+            effect_render(&fb, frame_no++);
+        }
+#ifdef CONFIG_ZMK_PANIM_LAYOUT
+        panim_layout_draw(cbuf, SCREEN_FG, SCREEN_BG, k_uptime_get_32());
+#endif
+    }
+    uint32_t hash = panim_hash(cbuf, sizeof(cbuf));
+    if (hash != shown_hash) {
+        shown_hash = hash;
+        lv_obj_invalidate(canvas);
+    }
 }
 
 lv_obj_t *panim_create(lv_obj_t *parent) {
