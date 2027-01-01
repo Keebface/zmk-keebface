@@ -11,8 +11,10 @@ export const miryokuOptions = {
   layers: {label:'Layer thumbs', fallback:'Standard', values:['Flip']},
 }
 export const keymaps = {default:'Stock keymap of the keyboard', miryoku:'Miryoku',
-  repo:'From a GitHub repository', own:'I have my own keymap'}
+  repo:'From a GitHub repository', own:'My own keymap: paste or upload'}
 const sideNames = ['left','right']
+// ZMK's own headers. Anything else comes from a file or module that the exported folder lacks.
+const zmkInclude = /^(behaviors\.dtsi|dt-bindings\/.+|input\/processors\.dtsi)$/
 
 // The USB serial port of live mode, as in the module's README.
 const liveOverlay = `/ { chosen { panim,live-uart = &panim_live_uart; }; };
@@ -121,13 +123,17 @@ export function exporter(widgets, hardware) {
 
   // Every name and revision is quoted: YAML would read a commit like 1234567, or a name like
   // true or null, as something other than a string.
+  const remoteYml = r => '    - name: ' + quote(r) + '\n      url-base: https://github.com/' + r + '\n'
+  const projectYml = ({name, remote, revision, extra = ''}) => '    - name: ' + quote(name) +
+    '\n      remote: ' + quote(remote) + '\n      revision: ' + quote(revision) + '\n' + extra
+  const baseProjects = () => [
+    {name:'zmk', remote:'zmkfirmware', revision:hardware.zmk, extra:'      import: app/west.yml\n'},
+    {name:hardware.module.name, remote:hardware.module.owner, revision:hardware.module.revision},
+  ]
+
   function westYml(build) {
-    const {module, zmk} = hardware
-    const remotes = ['zmkfirmware', module.owner]
-    const projects = [
-      {name:'zmk', remote:'zmkfirmware', revision:zmk, extra:'      import: app/west.yml\n'},
-      {name:module.name, remote:module.owner, revision:module.revision},
-    ]
+    const remotes = ['zmkfirmware', hardware.module.owner]
+    const projects = baseProjects()
     const source = keymapSource(build)
     if (source) {
       const [owner, name] = source.repo.split('/')
@@ -137,11 +143,8 @@ export function exporter(widgets, hardware) {
       projects.push({name:source.checkout, remote:owner, revision:source.revision,
         extra:name === source.checkout ? '' : '      repo-path: ' + quote(name) + '\n'})
     }
-    return 'manifest:\n  remotes:\n' +
-      remotes.map(r => '    - name: ' + quote(r) + '\n      url-base: https://github.com/' + r + '\n').join('') +
-      '  projects:\n' + projects.map(({name, remote, revision, extra = ''}) => '    - name: ' + quote(name) +
-        '\n      remote: ' + quote(remote) + '\n      revision: ' + quote(revision) + '\n' + extra).join('') +
-      '  self:\n    path: config\n'
+    return 'manifest:\n  remotes:\n' + remotes.map(remoteYml).join('') +
+      '  projects:\n' + projects.map(projectYml).join('') + '  self:\n    path: config\n'
   }
 
   const shields = (doc, n) =>
@@ -192,11 +195,32 @@ jobs:
     if (overrides.length) out.push('The Miryoku fork ' + build.fork.repo + ' can set its own options in custom_config.h. ' +
       'Your choice for ' + overrides.join(', ') + ' may then have no effect: check the fork, or set ' +
       (overrides.length > 1 ? 'these options' : 'this option') + ' back to default.')
-    if (build.keymap === 'own') out.push('Copy your own ' + shield(build) + '.keymap into the config folder before building.')
+    if (build.keymap === 'own') out.push(...keymapChecks(build))
     return out
   }
 
-  function keymapText({keymap, fork, remote}) {
+  // A light check of the pasted keymap that helps without pretending to be a compiler. Include
+  // names are user text: they reach the page as text and the README through markdownText only.
+  function keymapChecks({ownKeymap:text, ...build}) {
+    const file = shield(build) + '.keymap'
+    if (!text.trim()) return ['No keymap pasted yet: paste or upload your ' + file + ', or copy it into the config folder before building.']
+    const out = []
+    if (!/compatible\s*=\s*"zmk,keymap"/.test(text)) {
+      out.push('The pasted keymap has no node with compatible = "zmk,keymap": check that it is your complete ' + file + '.')
+    }
+    const missing = [...new Set([...text.matchAll(/^[ \t]*#[ \t]*include[ \t]*(<([^>\r\n]{1,120})>|"[^"\r\n]{1,120}")/gm)]
+      .filter(([, , system]) => system === undefined || !zmkInclude.test(system)).map(([, name]) => name))]
+    if (missing.length) {
+      out.push('The pasted keymap includes ' + missing.slice(0, 5).join(', ') + (missing.length > 5 ? ' and ' + (missing.length - 5) + ' more' : '') +
+        ', which ' + (missing.length > 1 ? 'are' : 'is') + ' not part of ZMK or the exported folder: add ' +
+        (missing.length > 1 ? 'these files' : 'this file') + ', or the module ' + (missing.length > 1 ? 'they come' : 'it comes') +
+        ' from, yourself.')
+    }
+    return out
+  }
+
+  function keymapText({keymap, fork, remote, ownKeymap, ...build}) {
+    if (keymap === 'own') return ownKeymap.trim() ? 'Own keymap in config/' + shield(build) + '.keymap' : 'Own keymap, not included'
     if (keymap === 'repo') return keymaps.repo + ': ' + remote.path + ' from ' + remote.repo + ' at ' + remote.revision
     if (keymap === 'miryoku' && fork.repo) return keymaps.miryoku + ' fork ' + fork.repo + ' at ' + fork.revision
     return keymaps[keymap]
@@ -238,12 +262,14 @@ ${build.live ? liveReadme(doc) : ''}${warnings(doc).length ? '\n## Check before 
   /** Every file of the zmk-config folder, keyed by path, in the order the export dialog lists them. */
   function files(doc) {
     const kb = shield(doc.build)
-    const keymap = {miryoku:() => miryokuKeymap(doc.build), repo:() => repoKeymap(doc.build.remote)}[doc.build.keymap]
+    // The pasted keymap goes in as it is, always under this fixed path: nothing is derived from its text.
+    const keymap = {miryoku:() => miryokuKeymap(doc.build), repo:() => repoKeymap(doc.build.remote),
+      own:() => doc.build.ownKeymap.trim() && doc.build.ownKeymap}[doc.build.keymap]?.()
     return {
       ['config/' + kb + '_left.conf']: halfConf(doc,0),
       ['config/' + kb + '_right.conf']: halfConf(doc,1),
       ['config/' + kb + '.conf']: sharedConf(doc.build),
-      ...(keymap && {['config/' + kb + '.keymap']: keymap()}),
+      ...(keymap && {['config/' + kb + '.keymap']: keymap}),
       ...(doc.build.live && {[overlayPath(doc)]: liveOverlay}),
       'build.yaml': buildYaml(doc),
       'config/west.yml': westYml(doc.build),
@@ -253,5 +279,28 @@ ${build.live ? liveReadme(doc) : ''}${warnings(doc).length ? '\n## Check before 
     }
   }
 
-  return {files, warnings, shield}
+  /**
+   * What to add to a zmk-config the user already has, instead of a whole folder: the module in
+   * west.yml, then the files of the full export that carry the design. Their own keymap stays, so
+   * the pieces are those of the stock keymap. Overlays are taken from files() as it writes them.
+   */
+  function additions(doc) {
+    const existing = {...doc, build:{...doc.build, keymap:'default'}}
+    const out = files(existing), kb = shield(doc.build), {module, zmk} = hardware
+    const piece = (path, note) => ({path, note, text:out[path]})
+    return {pieces:[
+      {path:'config/west.yml', note:'Under remotes. Skip it when ' + module.owner + ' is already listed.', text:remoteYml(module.owner)},
+      {path:'config/west.yml', note:'Under projects, replacing your zmk entry. ZMK must be at main: this module does not build on ' +
+        'ZMK v0.3 or older. Keebface Studio tests against commit ' + zmk + '. Your .github/workflows/build.yml must use ' +
+        'build-user-config.yml at the same revision.', text:baseProjects().map(projectYml).join('')},
+      piece('config/' + kb + '.conf', 'Both halves. Add these lines; create the file if you do not have it.'),
+      piece('config/' + kb + '_left.conf', 'Left half only. Create the file if you do not have it.'),
+      piece('config/' + kb + '_right.conf', 'Right half only. Create the file if you do not have it.'),
+      ...Object.keys(out).filter(path => path.endsWith('.overlay')).map(path => piece(path, 'Live mode. ZMK loads only one overlay ' +
+        'per half from the config folder: if you already have this file, add these lines to it.')),
+      piece('build.yaml', 'The board and shields of each half, display shields included. Compare them with your build.yaml.'),
+    ], warnings:warnings(existing)}
+  }
+
+  return {files, warnings, shield, additions}
 }

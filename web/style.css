@@ -289,7 +289,7 @@ form label.line{display:flex;font:14px "IBM Plex Sans",sans-serif;color:var(--te
 form input,form select{color:var(--text)}
 form h3{color:var(--lavender)}
 form p{margin:0;line-height:1.55;color:var(--dim)}
-form .row{justify-content:flex-end}
+form .row{justify-content:flex-end;flex-wrap:wrap}
 form .row label{flex:1}
 .export-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.35fr);gap:22px;align-items:start}
 .export-grid>*{min-width:0;display:grid;gap:14px;align-content:start}
@@ -300,6 +300,19 @@ pre.code{margin:0;padding:14px 16px;max-height:46vh;overflow:auto;font:12px/1.6 
  background:var(--bg);border:1px solid var(--surface0);border-top:2px solid color-mix(in srgb,var(--accent) 60%,transparent);
  scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .stack{display:grid;gap:12px;align-content:start}
+/* Export modes: the tab strip of the library, with room for two-word labels on narrow dialogs. */
+.modes button{white-space:normal;line-height:1.2}
+/* Pasted keymap: code, like the file preview, and never wrapped so lines read as in an editor. */
+textarea{font:12px/1.5 var(--mono);color:var(--text);background:var(--bg);border:1px solid var(--edge);border-radius:1px;padding:9px 10px;
+ width:100%;min-height:170px;resize:vertical;white-space:pre;overflow:auto;tab-size:4;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+textarea:focus-visible{outline:2px solid var(--highlight);outline-offset:0}
+textarea::placeholder{color:var(--overlay)}
+#own-group .line button{padding:6px 10px;min-height:30px;font-size:13px}
+/* One piece to add to an existing zmk-config: path, where it goes, the text and its Copy button. */
+.piece{gap:8px;padding-top:12px;border-top:1px solid var(--surface0)}
+.piece b{font:12px var(--mono);color:var(--accent);overflow-wrap:anywhere}
+.piece .line button{padding:6px 10px;min-height:30px;font-size:13px}
+.piece pre.code,#stored-keymap{max-height:220px}
 input[aria-invalid=true]{border-color:var(--bad)}
 form label .warn{font:12px "IBM Plex Sans",sans-serif;letter-spacing:0}
 /* Image dialogs: pixels on the left, controls on the right. */

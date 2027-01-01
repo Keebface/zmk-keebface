@@ -27,6 +27,22 @@ export const validKeymapPath = path => typeof path === 'string' &&
   /^[A-Za-z0-9._/-]{1,200}$/.test(path) && path.endsWith('.keymap') &&
   path.split('/').every(part => part !== '' && part !== '.' && part !== '..')
 
+// A keymap is a few KiB; the largest ones with many layers and macros stay well under this.
+// Twice the cap (JSON escapes quotes and backslashes) still fits the 256 KiB limit for opening a design.
+export const keymapLimit = 65536
+
+/**
+ * Why pasted or uploaded keymap text cannot be stored, or '' when it can. The text is opaque:
+ * only its size and the absence of control characters (a sign of a binary file) are checked.
+ */
+export function keymapProblem(text) {
+  if (typeof text !== 'string') return 'A keymap must be text.'
+  const bytes = new TextEncoder().encode(text).length
+  if (bytes > keymapLimit) return 'Keymaps up to 64 KiB only: this one is ' + Math.ceil(bytes / 1024) + ' KiB.'
+  if (/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text)) return 'This is not a text file: a .keymap file is plain text.'
+  return ''
+}
+
 /** The animation slot holds an effect, or a still image under this reserved key. */
 export const IMAGE = 'image'
 
@@ -46,7 +62,7 @@ export function editorModel(widgets, effects, hardware) {
             element('layer',3,139), element('mods',35,140)]),
       side([element('saturn',2,27,64,126)])
     ], build:{keyboard:'corne', controller:'nice_nano_v2', keymap:'default', miryoku,
-      fork:{repo:'', revision:''}, remote:{repo:'', revision:'', path:''}, live:false}}
+      fork:{repo:'', revision:''}, remote:{repo:'', revision:'', path:''}, ownKeymap:'', live:false}}
   }
 
   function validBuild(build, check) {
@@ -69,8 +85,10 @@ export function editorModel(widgets, effects, hardware) {
     check(field(remote.repo, validRepo) && field(remote.revision, validRevision) && field(remote.path, validKeymapPath))
     // Live mode is absent from designs saved before it existed: absent means off.
     check(build.live === undefined || typeof build.live === 'boolean')
+    // The pasted keymap is absent from designs saved before it existed, and stays while another keymap is chosen.
+    check(build.ownKeymap === undefined || keymapProblem(build.ownKeymap) === '')
     return {keyboard:build.keyboard, controller:build.controller, keymap:build.keymap, miryoku, fork, remote,
-      live:build.live === true}
+      ownKeymap:build.ownKeymap ?? '', live:build.live === true}
   }
 
   function validate(doc) {
