@@ -140,6 +140,72 @@ overlay from the `config` folder per half: if you add your own, put these
 lines in it. The USB link of the central half has run on a keyboard; the
 relay to the peripheral half builds but has not run on a keyboard yet.
 
+### Prebuilt firmware
+
+The Pages workflow also builds ready-made firmware and publishes it next to
+the editor under `firmware/`. Each variant is exactly what the export dialog
+produces for the editor's default design with live mode on, so after one
+flash you change the design from the editor over USB without another build.
+
+| Keyboards | Controller | Display (both halves) | Keymap |
+|-----------|------------|-----------------------|--------|
+| Corne 5, Corne 6, Lily58 | nice!nano v2 | nice!view or 128 × 32 OLED | Stock keymap or Miryoku (upstream defaults) |
+
+Every variant has a `.uf2` file per half; the left half is central. ZMK's
+`settings_reset` firmware is built once per controller, to clear the pairing
+when the halves do not find each other after a flash. For a custom keymap,
+Miryoku options or a fork, other hardware or live mode off, use the export
+route above.
+
+The variants are listed in
+[`scripts/firmware-variants.json`](scripts/firmware-variants.json). Each line
+is a group whose keyboards, controllers, displays and keymaps are combined;
+the ids are those of [`web/hardware.json`](web/hardware.json). The builds
+compile the module at the commit being built, not `main`.
+
+To build them on your own machine with Docker, in the same container and
+with the same script as CI:
+
+```sh
+python3 scripts/build-web.py                  # once: the widget list comes from this build
+scripts/build-firmware-docker.sh              # every variant
+scripts/build-firmware-docker.sh corne-nice_nano_v2-oled-miryoku   # or only some
+```
+
+The `.uf2` files land in `tmp/firmware/`. The first run downloads ZMK and
+Zephyr into `tmp/zmk-workspace/` (several GB); later runs reuse it, the
+compiler cache in `tmp/ccache/` and one build folder per file.
+`ZMK_WORKSPACE`, `CCACHE_DIR` and `FIRMWARE_OUT` move these folders.
+
+`firmware/index.json` describes the files; paths are relative to it. `zmk`,
+`zephyr` and `module` are the commits the files were built from (ZMK takes
+Zephyr from a branch, so the build records the commit it used), and
+`sha256` is the hex SHA-256 of each file:
+
+```json
+{
+  "version": 1,
+  "zmk": "<ZMK commit>",
+  "zephyr": "<Zephyr commit>",
+  "module": "<commit of this repository>",
+  "variants": [
+    {
+      "id": "corne-nice_nano_v2-nice_view-miryoku",
+      "keyboard": "corne", "controller": "nice_nano_v2", "display": "nice!view", "keymap": "miryoku",
+      "halves": {
+        "left": {"path": "corne-nice_nano_v2-nice_view-miryoku-left.uf2", "size": 769536, "sha256": "<hex>"},
+        "right": {"path": "corne-nice_nano_v2-nice_view-miryoku-right.uf2", "size": 606720, "sha256": "<hex>"}
+      }
+    }
+  ],
+  "settingsReset": {"nice_nano_v2": {"path": "settings_reset-nice_nano_v2.uf2", "size": 105472, "sha256": "<hex>"}}
+}
+```
+
+The published editor's `hardware.json` pins this module to the commit the
+site was built from, so an exported `west.yml` builds exactly the module the
+editor previews. The repository file keeps `main`.
+
 ### Keymaps
 
 - **Stock keymap**: the keymap that ships with the keyboard in ZMK.
@@ -194,8 +260,10 @@ node --test web/test/
 ```
 
 The workflow in [`.github/workflows/pages.yml`](.github/workflows/pages.yml)
-runs the tests, builds the WebAssembly and deploys `web/` to GitHub Pages on
-every push to `main` that changes the editor, the renderers or the scripts.
+runs the tests, builds the WebAssembly and the prebuilt firmware, and deploys
+both to GitHub Pages on every push to `main` that changes the editor, the
+module or the scripts. Pull requests run the same tests and firmware builds
+without deploying.
 
 ### Credits
 
