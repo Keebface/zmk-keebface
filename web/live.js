@@ -138,6 +138,19 @@ export function frameParser(onFrame, {capacity = 4096, now = Date.now} = {}) {
   }
 }
 
+/** The message of a request that got no reply in time. */
+export const NO_ANSWER = 'The keyboard did not answer'
+
+/**
+ * The sentence the user sees when connecting failed with `error`. No answer to the first request usually
+ * means the port is not Keebface's: firmware with ZMK Studio has a second serial port with the same name,
+ * and the browser lists both. Other errors already say what happened.
+ */
+export const connectError = error => error?.message === NO_ANSWER
+  ? 'The keyboard did not answer. If it listed two ports, this was ZMK Studio\'s: connect again and pick the other one. ' +
+    'Otherwise its firmware has no live mode (CONFIG_ZMK_PANIM_LIVE).'
+  : String(error?.message ?? error)
+
 /**
  * Talks to the keyboard over `transport`: {send(bytes) -> Promise, onData} where the transport
  * calls onData(bytes) for received bytes. Requests run one at a time; each rejects after
@@ -161,7 +174,7 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
       const timer = setTimer(() => {
         waiting = null
         lost = true
-        reject(Error('The keyboard did not answer'))
+        reject(Error(NO_ANSWER))
       }, timeout)
       waiting = {type, resolve, timer}
       Promise.resolve(transport.send(frame(type, payload))).catch(error => {

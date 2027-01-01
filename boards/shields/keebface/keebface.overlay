@@ -1,0 +1,15 @@
+/*
+ * The USB serial port of live mode. Only the half that talks to the computer uses it: the
+ * peripheral half of a split keyboard has no USB device, so the node does nothing there.
+ */
+/ {
+    chosen {
+        panim,live-uart = &panim_live_uart;
+    };
+};
+
+&zephyr_udc0 {
+    panim_live_uart: panim_live_uart {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};

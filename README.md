@@ -28,6 +28,28 @@ The editor is published from the `main` branch at
 below. Keebface Studio is an independent project: it is not ZMK Studio, the
 keymap editor of ZMK, and it is not affiliated with ZMK.
 
+### Ways to get firmware
+
+**Get firmware** first shows three ways side by side, each with who it is
+for, what you need, how long it takes and what happens to your keymap:
+
+1. **Ready-made firmware** (the easiest): files built by Keebface for common
+   keyboards, copied onto each half. You need only the keyboard and a USB
+   cable. It replaces the keymap on the keyboard with the stock keymap or
+   Miryoku.
+2. **Add Keebface to my build**: for a build you already have. Keebface is
+   two additions to it: the module, and the word `keebface` at the end of
+   the shield list (see [Installation](#installation)). Keebface Studio
+   shows the lines for **My zmk-config** and for **My Miryoku fork**. Keeps
+   your keymap.
+3. **Start a new build**: Keebface Studio makes a complete folder. **Build
+   on GitHub** builds it in a repository of your own, **Build on my
+   computer** with the folder's `build-local.sh`, without GitHub.
+
+The **Help** button at the top right explains the header buttons, the words
+they use (firmware, flash, bootloader, central half and so on) and what to do
+when something goes wrong. The texts are in [`web/help.js`](web/help.js).
+
 ### Using the designer
 
 1. Pick the display for each half with the button under it: nice!view
@@ -41,36 +63,117 @@ keymap editor of ZMK, and it is not affiliated with ZMK.
    Bluetooth profile and connection, modifiers). They drive the browser
    preview only.
 4. Save design downloads the design as JSON. Open loads it again.
-5. Get firmware opens the flash wizard (see below). Its **Export a
-   zmk-config** button opens the export, which has two modes. **New repository** shows the generated
+5. Get firmware opens a chooser with the ways to get firmware (see above).
+   The build routes open the export, which has three modes. **New repository** shows the generated
    files: choose keyboard, controller and keymap, then download
    `zmk-config.zip`. **Add to my zmk-config** is for a zmk-config you already
    build from, with your own keymap: it lists what to add, each with a Copy
-   button (see below).
+   button (see below). **Add to my Miryoku fork** does the same for a fork of
+   `manna-harbour/miryoku_zmk` that builds with Miryoku's own workflow (see
+   below).
 6. Upload the contents of the zip, including the hidden `.github` folder, to a
    new GitHub repository. GitHub Actions builds one `.uf2` file per half. The
-   README inside the zip lists the remaining steps.
+   README inside the zip lists the remaining steps. Or build on your own
+   computer with `sh build-local.sh` (see below).
 
 The zip contains `build.yaml`, `config/west.yml`, a shared `.conf` file, one
-`.conf` file per half, a `.keymap` file (except for the stock keymap), an
-`.overlay` file for the central half when live mode is on (both halves are
-then live), the build workflow and `design.json`.
+`.conf` file per half, a `.keymap` file (except for the stock keymap), the
+build workflow, `build-local.sh`, a `.gitignore` for the local build's
+folders and `design.json`. Every shield list in `build.yaml` ends with
+`keebface`, the module's own shield, which turns on everything the module
+needs. The `.conf` file of each half holds the design; with live mode it is
+the design the keyboard shows until you store one from the editor. The
+shared `.conf` file holds only what differs from the shield:
+`CONFIG_ZMK_POINTING=y` for Miryoku, `CONFIG_ZMK_PANIM_LIVE=n` with live
+mode off, and the ZMK Studio settings.
+
+**Change keys with ZMK Studio**, off by default, builds the central half
+with [ZMK Studio](https://zmk.dev/docs/features/studio): the export adds
+`snippet: studio-rpc-usb-uart` to the central half's entry in `build.yaml`
+and `CONFIG_ZMK_STUDIO=y` to the shared `.conf` file. The stock keymap and
+the generated Miryoku keymap have no `&studio_unlock` key, so for them the
+export also sets `CONFIG_ZMK_STUDIO_LOCKING=n`: anyone who can reach the
+keyboard over USB, or over Bluetooth once paired, can then change its keys.
+A keymap of your own keeps ZMK's lock; the README in the zip says what to
+add. With live mode on as well, the central half has two USB serial ports
+with the same name, one for ZMK Studio and one for live mode. Picking the
+wrong one in the browser does no harm: connect again and pick the other
+one. ZMK Studio costs about 25 KB of flash and 14 KB of RAM on the central
+half (Corne, nice!view, nice!nano v2, with live mode). It builds, but has
+not run on a keyboard next to live mode yet.
+
+**Build on your computer.** `build-local.sh` in the zip builds the firmware
+without GitHub (on Windows: in WSL). It picks one of two ways by itself:
+with a ZMK build environment already on the computer (`west`, `cmake` and
+`ninja` on `PATH`; `dtc` is optional, ZMK's own build container has none,
+and a missing Zephyr toolchain is left to `west build` to report) it builds
+directly; otherwise, with `docker` or
+`podman` present, it runs the same build in ZMK's build container (the image
+the Pages workflow pins). With neither it says what is missing and links
+[ZMK's native setup](https://zmk.dev/docs/development/local-toolchain/setup/native)
+and Docker. `--native` and `--docker` choose explicitly. Both ways run one
+`build` function: it creates a west workspace in `build-cache/` inside the
+unzipped folder, builds every entry of the folder's `build.yaml` and writes
+`firmware/<shield>.uf2` per half, for example `firmware/corne_left.uf2`.
+
+Measured on an Apple M3 (Docker Desktop, 6 CPUs) for a Corne with nice!view,
+live mode and ZMK Studio. The container is a 0.7 GB download (3 GB on disk).
+The first run downloaded about 350 MB of ZMK and Zephyr into a 3.1 GB
+`build-cache/` and took 9 minutes through Docker, with the container already
+present. A run with nothing changed took 3 to 4 seconds; after a change to
+both `.conf` files, 78 seconds to 7 minutes over four runs, nearly all of it
+compiler cache hits: the build reads its files through Docker Desktop's
+shared folder on macOS. The native way was run for real inside the build
+container, a Linux environment with `west` (the script found it by
+itself): 9 minutes for the first run, 3 seconds for an unchanged one, same
+firmware sizes. It has not run on macOS, which had no `west`, `ninja` or
+`dtc`, and Podman has not been tried. Delete `build-cache/`
+to free the space.
 
 **Add to my zmk-config** shows, with a note on where each goes:
 
 - the remote and the projects for `config/west.yml`: this module, and ZMK at
   the build-tested commit. ZMK must be at `main` (see below), and the build
   workflow must use `build-user-config.yml` at the same revision;
-- the lines for the shared `.conf` file and for the `.conf` file of each half,
-  the same as in the zip;
-- the live-mode overlay, when live mode is on;
-- `build.yaml`, to compare the board and shields of each half with yours.
+- `build.yaml` with the word `keebface` at the end of the shield list of
+  each half; with ZMK Studio on, the central half's entry has the snippet;
+- lines for the shared `.conf` file only when there are any: ZMK Studio
+  (which keeps its lock, as the keymap is yours), or
+  `CONFIG_ZMK_PANIM_LIVE=n` with live mode off;
+- with live mode off, the `.conf` lines of each half, which are then the
+  design. With live mode on the design is not part of the build: **Connect
+  keyboard** and **Save to keyboard** store it on the keyboard.
 
 File names use the ZMK shield, not the keyboard: Corne 5 and Corne 6 both use
 `config/corne.conf`, `config/corne_left.conf` and so on. The pieces leave your
 keymap alone. Copy uses the browser's Clipboard API; where it is not
 available (a page not served over HTTPS or from localhost), the text is
 selected so that you can copy it by hand.
+
+**Add to my Miryoku fork** lists, each with a note and a Copy button:
+
+- `.github/workflows/build-keebface.yml`, a new workflow that calls the
+  fork's `.github/workflows/main.yml` once per half, with the board, the
+  shields ending in `keebface`, this module in Miryoku's `owner/repo/ref`
+  form and ZMK `main`. It runs from the Actions tab (`workflow_dispatch`)
+  with a read-only token. In a workflow of your own the same two things do
+  it: the module in `modules`, and `keebface` at the end of each shield
+  list;
+- the one required change in Miryoku's `main.yml`: board ids on ZMK main
+  contain `/` (`nice_nano//zmk`), which artifact names do not allow, so
+  ``run_name=`echo $run_name | tr ' ' '-'` `` becomes
+  ``run_name=`echo $run_name | tr ' /' '--'` ``;
+- with live mode on: `CONFIG_ZMK_POINTING=y` for `config/<shield>.conf`, for
+  Miryoku's mouse layer. The design is not part of the build;
+- with live mode off: the `kconfig` block of each half, which holds the
+  design, to replace after a design change.
+
+Miryoku's workflow clones modules with `git clone -b`, which takes a branch
+or tag but not a commit, so this route builds the module at the head of
+`main`, not at the commit the published Studio pins. It has no input for a
+snippet either, so ZMK Studio is not available through this route. The
+route is generated from a working fork, but the generated workflow itself
+has not been run.
 
 The designer does not build firmware itself. A one-click build from the web
 page is a possible later addition.
@@ -149,9 +252,12 @@ what the peripheral really shows; a design made for another screen size is
 ignored by the peripheral. The relay talks to the first peripheral (ZMK's
 source 0) and is meant for a keyboard of two halves.
 
-The central half (or a keyboard that is not split) needs a USB serial port
-in the devicetree, for example in `config/<shield>_left.overlay` of your
-zmk-config. The peripheral half needs no overlay.
+The `keebface` shield (see [Installation](#installation)) turns live mode
+on for both halves and gives the central half its USB serial port. The
+peripheral half has no USB device, so the port does nothing there. Without
+the shield, set `CONFIG_ZMK_PANIM_LIVE=y` on both halves and add the port
+to the devicetree of the central half (or of a keyboard that is not split),
+for example in `config/<shield>_left.overlay`:
 
 ```dts
 / { chosen { panim,live-uart = &panim_live_uart; }; };
@@ -162,14 +268,12 @@ zmk-config. The peripheral half needs no overlay.
 };
 ```
 
-The export dialog has the option **Live editing over USB (experimental)**,
-off by default. When it is on, the export adds `CONFIG_ZMK_PANIM_LIVE=y` to
-the `.conf` file of both halves and writes this overlay as
-`config/<shield>_left.overlay` (or `_right` when the right half is central).
-ZMK applies it after the overlays of the shield itself, but loads only one
-overlay from the `config` folder per half: if you add your own, put these
-lines in it. The USB link of the central half has run on a keyboard; the
-relay to the peripheral half builds but has not run on a keyboard yet.
+The export dialog has the option **Live editing over USB (experimental)**.
+With it off, the export writes `CONFIG_ZMK_PANIM_LIVE=n` to the shared
+`.conf` file; the firmware then has no USB serial port, and is about 30 KB
+of flash and 22 KB of RAM smaller on the central half. The USB link
+of the central half has run on a keyboard; the relay to the peripheral half
+builds but has not run on a keyboard yet.
 
 ### Prebuilt firmware
 
@@ -182,11 +286,13 @@ flash you change the design from the editor over USB without another build.
 |-----------|------------|-----------------------|--------|
 | Corne 5, Corne 6, Lily58 | nice!nano v2 | nice!view or 128 × 32 OLED | Stock keymap or Miryoku (upstream defaults) |
 
-Every variant has a `.uf2` file per half; the left half is central. ZMK's
+Every variant has a `.uf2` file per half; the left half is central. The
+variants are built without ZMK Studio: the stock keymaps have no
+`&studio_unlock` key, so it could only run with its lock off. ZMK's
 `settings_reset` firmware is built once per controller, to clear the pairing
 when the halves do not find each other after a flash. For a custom keymap,
-Miryoku options or a fork, other hardware or live mode off, use the export
-route above.
+Miryoku options or a fork, other hardware, or live mode or ZMK Studio off,
+use the export route above.
 
 The variants are listed in
 [`scripts/firmware-variants.json`](scripts/firmware-variants.json). Each line
@@ -211,7 +317,8 @@ compiler cache in `tmp/ccache/` and one build folder per file.
 `firmware/index.json` describes the files; paths are relative to it. `zmk`,
 `zephyr` and `module` are the commits the files were built from (ZMK takes
 Zephyr from a branch, so the build records the commit it used), and
-`sha256` is the hex SHA-256 of each file:
+`sha256` is the hex SHA-256 of each file. `studio` says whether the variant
+has ZMK Studio; a list without it, from before ZMK Studio, reads as without:
 
 ```json
 {
@@ -223,6 +330,7 @@ Zephyr from a branch, so the build records the commit it used), and
     {
       "id": "corne-nice_nano_v2-nice_view-miryoku",
       "keyboard": "corne", "controller": "nice_nano_v2", "display": "nice!view", "keymap": "miryoku",
+      "studio": true,
       "halves": {
         "left": {"path": "corne-nice_nano_v2-nice_view-miryoku-left.uf2", "size": 769536, "sha256": "<hex>"},
         "right": {"path": "corne-nice_nano_v2-nice_view-miryoku-right.uf2", "size": 606720, "sha256": "<hex>"}
@@ -392,6 +500,43 @@ manifest:
 Miryoku users: add `"delneet/zmk-peripheral-animations/main"` to the
 `modules:` list of your build workflow. Local builds: add the checkout to
 `-DZMK_EXTRA_MODULES`.
+
+Then add the word `keebface` at the end of the shield list of each half,
+after the display shields, in `build.yaml` (or wherever your build names
+its shields):
+
+```yaml
+include:
+  - board: nice_nano//zmk
+    shield: corne_left nice_view_adapter nice_view keebface
+  - board: nice_nano//zmk
+    shield: corne_right nice_view_adapter nice_view keebface
+```
+
+`keebface` is a shield of this module, in
+[`boards/shields/keebface`](boards/shields/keebface). It describes no
+hardware: it turns on the display, the custom status screen on a thread of
+its own, layout mode and live mode with its USB serial port, and it turns
+off ZMK's display blanking and the nice!view's own status screen. Nothing
+else is needed: after flashing, the design comes from Keebface Studio over
+USB. A setting in your own `config/<shield>.conf` is read later and wins,
+for example `CONFIG_ZMK_PANIM_LIVE=n`. Without `keebface` in the shield
+list the module does nothing: the firmware is the same as without it.
+
+Only one module can draw the status screen. Built together with Keebface
+on ZMK 603bc3c (compile checks, not run on a keyboard):
+
+| With | Result |
+|------|--------|
+| `nice_view_gem` (nice-view-gem) | Does not link: both define the status screen. Use `nice_view` with `keebface`, or leave `keebface` out. |
+| `dongle_display` (zmk-dongle-display) | Does not link, for the same reason. Use one of the two. |
+| `nice_oled` (zmk-nice-oled) | Builds with `CONFIG_NICE_OLED_WIDGET_STATUS=n`; Keebface then draws the screen. |
+| zmk-rgbled-widget, zmk-helpers, RGB underglow, pointing, ZMK Studio, the `zmk-usb-logging` snippet | Build. Studio and USB logging each add a second USB serial port. |
+
+`keebface` works anywhere in the shield list with ZMK's own display
+shields; last is the safe place, because a later shield's settings win.
+
+The sections below set the same things by hand, without the shield.
 
 ## Usage
 

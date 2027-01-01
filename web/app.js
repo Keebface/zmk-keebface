@@ -8,8 +8,9 @@ import {typingMeter,counts,modifierBits} from './typing.js'
 import {resize} from './image.js'
 import {halfModel,halfSvg,keyForCode} from './keyboard.js'
 import {drawBits,uploadDialog,drawDialog} from './paint.js'
-import {capacity,connectedHalves,decodeDesign,encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
+import {capacity,connectError,connectedHalves,decodeDesign,encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
 import {bootloaderInfo,fetchFirmware,fileName,loadManifest,match,prebuiltKeymaps} from './flash.js'
+import {facts,helpSections,renderHelp,renderRoutes,routes} from './help.js'
 
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
@@ -624,14 +625,14 @@ $('sim').onclick=()=>{
   layer.oninput=()=>$('layer-name').textContent=layerName(Number(layer.value))
   layer.oninput()
 }
-$('help').onclick=()=>dialog('Keebface Studio',`
+$('shortcuts').onclick=()=>dialog('Keebface Studio',`
   <p>Pick your keyboard with the button at the top left. Select Left or Right, then click a library tile or drag it to the display. Each side has one animation slot for an animation or an image. Choosing another effect keeps its bounds.</p>
   <p>Images: pick one from the gallery, upload a picture (converted to 1 bit in your browser) or draw your own. Edit image in the inspector opens the pixel editor.</p>
   <p>Drag any item. Drag the corners of an animation to resize it. Items snap to the display and to each other; hold Alt while dragging, or switch off the magnet, to place freely. Select covered items in Layers. Widgets draw over the animation in the order shown. Battery, Layer and BT profile have styles in the inspector.</p>
   <p>Arrows move one pixel, Shift moves five. Delete removes. Space pauses. Use ⌘/Ctrl Z to undo and Shift Z with the same modifier to redo. While you are typing, Space and Backspace count as typing instead.</p>
   <p>Typing on the page drives the WPM and Modifiers widgets live; the readout below the displays says live or simulated. The keyboard button shows both halves at real size, with the keys you press lit.</p>
   <p>Use the display buttons for resolution and roles. Sync labels mark simulated central data unavailable on a peripheral. Save design downloads the design as JSON.</p>
-  <p>Get firmware walks you through copying ready-made firmware onto each half, then changing the design live over USB. To build your own firmware, choose Export a zmk-config there: it downloads a zmk-config folder that GitHub Actions builds into .uf2 files, or shows what to add to the zmk-config you already have.</p>
+  <p>Get firmware shows the ways to put Keebface firmware on the keyboard side by side: ready-made files, or a build of your own on GitHub or on your computer. Help, at the top right, explains the keyboard buttons and the words they use.</p>
   <p>Widget concepts and performance guidance from Marcos Chow Castro’s zmk-nice-oled. Original sprites and shared C renderers.</p>`)
 $('search').oninput=library
 for (const id of ['effects','widgets','images']) $(id).onclick=()=>{
@@ -650,7 +651,7 @@ function download(data,type,suffix) {
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
 $('save').onclick=()=>download(JSON.stringify(shareable(doc),null,2),'application/json','.json')
-$('modal').onclose=()=>$('modal').classList.remove('wide','flash')
+$('modal').onclose=()=>$('modal').classList.remove('wide','flash','routes')
 
 // Keyboard and controller selects, shared by the Keyboard and Export dialogs.
 const hardwareFields='<label>Keyboard<select id="keyboard"></select></label><label>Controller<select id="controller"></select></label><p id="tested"></p>'
@@ -675,7 +676,7 @@ function board() {
   dialog('Keyboard',`<p>Pick the keyboard and controller you build for. The keyboard view and the firmware use them.</p>
     ${hardwareFields}<p class="note">You can change this later here or in Get firmware.</p>
     ${firstVisit?'<p class="note">Keyboard not running Keebface firmware yet? Get firmware walks you through putting it on.</p>':''}`,
-    firstVisit ? ()=>{flash();return false} : null,'Get firmware')
+    firstVisit ? ()=>{chooseRoute();return false} : null,'Get firmware')
   hardwareSelects()
 }
 $('board').onclick=board
@@ -690,12 +691,16 @@ function copy(pre,button) {
     toast('Copied')
   },()=>manual('Copy failed: the text is selected, press Ctrl+C or ⌘C.'))
 }
-// New repository or Add to my zmk-config; kept while the page is open.
+// New repository, Add to my zmk-config or Add to my Miryoku fork; kept while the page is open.
 let exportMode='repo'
-function exportDialog() {
+const exportModes=['repo','add','fork']
+/** The export dialog in `mode`: 'repo' (New repository), 'add' (Add to my zmk-config) or 'fork' (Add to my Miryoku fork). */
+function exportDialog(mode=exportMode) {
+  if (exportModes.includes(mode)) exportMode=mode
+  const {miryokuFork}=exporter(widgets,hardware)
   let shown='config/@_left.conf', keymap=doc.build.keymap
   const field=(id,text,placeholder)=>`<label>${text}<input id="${id}" placeholder="${placeholder}" autocomplete="off" spellcheck="false"><span class="warn" id="${id}-why" hidden></span></label>`
-  const form=dialog('Export a zmk-config',`<div class="tabs modes"><button type="button" id="mode-repo">New repository</button><button type="button" id="mode-add">Add to my zmk-config</button></div>
+  const form=dialog('Export a zmk-config',`<div class="tabs modes"><button type="button" id="mode-repo">New repository</button><button type="button" id="mode-add">Add to my zmk-config</button><button type="button" id="mode-fork">Add to my Miryoku fork</button></div>
     <div class="export-grid"><div>
       <h3>Hardware</h3>
       ${hardwareFields}
@@ -713,12 +718,15 @@ function exportDialog() {
       <p class="warn" id="pending" hidden></p></div>
       <h3>Live mode</h3>
       <label class="line">Live editing over USB (experimental)<input id="live" type="checkbox"></label>
-      <p class="note">Adds live mode to both halves: plug in the central half, it passes the other half its design. About 30 KB of flash per half, used from Chrome or Edge.</p>
+      <p class="note">Plug in the central half and change the design from this page; it passes the other half its design. About 30 KB of flash per half, used from Chrome or Edge. Without it the design is part of the build.</p>
+      <h3>ZMK Studio</h3>
+      <label class="line">Change keys with ZMK Studio<input id="studio" type="checkbox"></label>
+      <p class="note">Adds ZMK Studio to the central half: change the keymap at zmk.studio in Chrome or Edge, without another build. About 25 KB of flash.</p>
     </div><div>
       <div class="stack" id="repo-view"><div class="line"><h3>Files</h3><button type="button" id="copy">${icon('copy')}Copy</button></div>
       <div class="files" id="files"></div>
       <pre class="code" id="code"></pre></div>
-      <div class="stack" id="add-view"><h3>Add to your zmk-config</h3><p class="note" id="add-intro"></p><div class="stack" id="pieces"></div></div>
+      <div class="stack" id="add-view"><h3 id="add-heading"></h3><p class="note" id="add-intro"></p><div class="stack" id="pieces"></div></div>
     </div></div>
     <div id="warnings"></div>
     <p class="note" id="repo-note">Upload the folder to a GitHub repository and GitHub Actions builds the .uf2 files. The README inside the zip has the details.</p>`,
@@ -779,6 +787,8 @@ function exportDialog() {
   $('keymap').onchange=()=>{keymap=$('keymap').value;apply()}
   $('live').checked=build().live
   $('live').onchange=()=>{change(()=>build().live=$('live').checked);preview()}
+  $('studio').checked=build().studio
+  $('studio').onchange=()=>{change(()=>build().studio=$('studio').checked);preview()}
   for (const id of Object.keys(inputs)) $(id).oninput=apply
   $('own-text').value=build().ownKeymap
   $('own-text').oninput=apply
@@ -802,7 +812,7 @@ function exportDialog() {
     e.preventDefault()
     load(e.dataTransfer.files[0])
   }
-  for (const mode of ['repo','add']) $('mode-'+mode).onclick=()=>{exportMode=mode;preview()}
+  for (const mode of exportModes) $('mode-'+mode).onclick=()=>{exportMode=mode;preview()}
   function pieces(list) {
     $('pieces').replaceChildren(...list.map(({path,note,text})=>{
       const piece=document.createElement('div'), head=document.createElement('div'), name=document.createElement('b')
@@ -819,19 +829,23 @@ function exportDialog() {
       p.textContent=note
       pre.className='code'
       pre.textContent=text
-      head.append(name,button)
-      piece.append(head,p,pre)
+      // A piece without text is a note only, with nothing to copy.
+      head.append(name,...text?[button]:[])
+      piece.append(head,p,...text?[pre]:[])
       return piece
     }))
   }
   function preview() {
-    const kb=shield(build()), out=files(doc), add=exportMode==='add'
-    for (const mode of ['repo','add']) $('mode-'+mode).setAttribute('aria-pressed',exportMode===mode)
+    const kb=shield(build()), out=files(doc), add=exportMode!=='repo'
+    for (const mode of exportModes) $('mode-'+mode).setAttribute('aria-pressed',exportMode===mode)
     $('keymap-section').hidden=$('repo-view').hidden=$('repo-note').hidden=form.querySelector('.primary').hidden=add
     $('add-view').hidden=!add
-    const extra=add && additions(doc)
+    const extra=add && (exportMode==='fork' ? miryokuFork(doc) : additions(doc))
     if (add) {
-      $('add-intro').textContent='Keep your keymap and add these pieces. Paths are relative to the root of your zmk-config; files are named after the ZMK shield '+kb+'.'
+      $('add-heading').textContent=exportMode==='fork' ? 'Add to your Miryoku fork' : 'Add to your zmk-config'
+      $('add-intro').textContent=exportMode==='fork'
+        ? 'For a fork of manna-harbour/miryoku_zmk that builds with Miryoku\'s own workflow. The fork keeps its keymap. Keebface is the module plus the word '+facts.shield+' in the shield list. Paths are relative to the root of your fork.'
+        : 'Keep your keymap. Keebface is two additions: the module in west.yml, and the word '+facts.shield+' in the shield list of build.yaml. Paths are relative to the root of your zmk-config.'
       pieces(extra.pieces)
     }
     $('remote-path').placeholder='config/'+kb+'.keymap'
@@ -884,38 +898,55 @@ async function firmwareFile(entry) {
   }
   return fetched.get(entry.path)
 }
+/** A new step replaces the old one under the focus: move it to the heading, which is read out. */
+function focusHeading(shown) {
+  if (!shown) return
+  const heading=$('form').querySelector('h2')
+  heading.tabIndex=-1
+  heading.focus()
+}
+const toExport = mode => { $('modal').classList.remove('flash','routes'); exportDialog(mode) }
+/** The first screen of Get firmware: every way to get firmware, side by side, before one is picked. */
+function chooseRoute() {
+  const shown=$('modal').open
+  $('modal').classList.remove('flash')
+  $('modal').classList.add('routes')
+  const form=dialog('Get firmware',`<p>Choose how to get Keebface firmware onto your keyboard. You do this once: after that you change the design from this page, live. <button type="button" class="ask" data-help="glossary">What do these words mean?</button></p>
+    ${renderRoutes(routes(),icon)}`)
+  form.querySelector('.routes').onclick=e=>{
+    const route=e.target.closest('[data-route]')?.dataset.route
+    if (route==='ready') flash()
+    else if (route==='local') {
+      toExport('repo')
+      toast('Download zmk-config.zip and run '+facts.localScript+' in the folder. Its README explains how.')
+    } else if (route) toExport(route)
+  }
+  focusHeading(shown)
+}
 function flash(step=0) {
   const shown=$('modal').open
+  $('modal').classList.remove('routes')
   $('modal').classList.add('flash')
   ;[flashHardware,flashHalf,flashHalf,flashConnect][step](step)
-  if (step) {
-    const back=document.createElement('button')
-    back.type='button'
-    back.textContent='Back'
-    back.onclick=()=>flash(step-1)
-    $('cancel').after(back)
-  }
-  if (shown) {
-    // A new step replaces the old one under the focus: move it to the heading, which is read out.
-    const heading=$('form').querySelector('h2')
-    heading.tabIndex=-1
-    heading.focus()
-  }
+  const back=document.createElement('button')
+  back.type='button'
+  back.textContent='Back'
+  back.onclick=()=>step ? flash(step-1) : chooseRoute()
+  $('cancel').after(back)
+  focusHeading(shown)
 }
 const flashStatus = text => { $('flash-status').textContent=text }
 const downloadLink = (file,text) => `<a class="button" href="${file.url}" download="${file.name}">${icon('download')}${text}</a>`
 function flashHardware() {
-  const form=dialog('Get firmware',`<p>Put Keebface firmware on your keyboard once: no GitHub account, no build. You copy one file onto each half. After that you change the design live over USB.</p>
+  const form=dialog('Ready-made firmware',`<p>Put Keebface firmware on your keyboard once: no GitHub account, no build. You copy one file onto each half. After that you change the design live over USB.</p>
+    <p class="note">This replaces the firmware and the keymap on the keyboard. <button type="button" class="ask" data-help="glossary-flash">What is flashing?</button></p>
     ${hardwareFields}
     ${[0,1].map(n=>`<div class="line">${names[n]} display<span class="mini">${displayName(doc.sides[n])} · ${doc.sides[n].w}×${doc.sides[n].h}</span></div>`).join('')}
     <label>Keymap<select id="flash-keymap"></select></label>
-    <div class="stack" id="flash-match" role="status"></div>
-    <div class="line" id="own-build"><span class="note">Your own keymap or build?</span><button type="button" id="to-export">Export a zmk-config</button></div>`,
+    <div class="stack" id="flash-match" role="status"></div>`,
     ()=>{next();return false},'Next')
   const primary=form.querySelector('.primary')
   let found=null, manifest=null, asked=0
-  const toExport=()=>{$('modal').classList.remove('flash');exportDialog()}
-  $('to-export').onclick=toExport
   function show(lines,className) {
     $('flash-match').replaceChildren(...lines.map(text=>{
       const p=document.createElement('p')
@@ -929,7 +960,6 @@ function flashHardware() {
     found=null
     primary.disabled=true
     primary.textContent='Next'
-    $('own-build').hidden=false
     show(['Looking for ready-made firmware…'],'note')
     firmware??=loadManifest(fetch,location.href,hardware)
     const result=await firmware
@@ -940,21 +970,23 @@ function flashHardware() {
     const {variant,reasons}=manifest ? match(manifest,doc,hardware) : {reasons:[result.problem]}
     primary.disabled=false
     if (reasons) {
-      // No ready-made firmware: the export builds firmware for any design, so it becomes the main action.
-      $('own-build').hidden=true
-      primary.textContent='Export a zmk-config'
+      // No ready-made firmware: the other ways build firmware for any design, so going back to them is the main action.
+      primary.textContent='Other ways to get firmware'
       show(reasons,'warn')
       const note=document.createElement('p')
       note.className='note'
-      note.textContent='Export a zmk-config builds firmware for this design in a GitHub repository of your own.'
+      note.textContent='The other ways build firmware for this design, with your own keymap: on GitHub, in your Miryoku fork or on your computer.'
       return $('flash-match').append(note)
     }
     found=variant
     show(['Ready-made firmware: '+[find('keyboards',variant.keyboard).name,find('controllers',variant.controller).name,variant.display,keymaps[variant.keymap]].join(' · ')+'.',
       'Built from ZMK '+manifest.zmk.slice(0,7)+' and this module at '+manifest.module.slice(0,7)+', with live mode on.'],'note')
+    // Only files built with ZMK Studio support say so; the manifest marks them.
+    if (variant.studio) $('flash-match').insertAdjacentHTML('beforeend',
+      '<p class="note">Change keys afterwards in ZMK Studio, without a build. It is not locked: anyone who can reach the keyboard over USB, or over Bluetooth once paired, can change its keys. <button type="button" class="ask" data-help="glossary-zmk-studio">What is ZMK Studio?</button></p>')
   }
   async function next() {
-    if (!found) return toExport()
+    if (!found) return chooseRoute()
     const variant=found
     primary.disabled=true
     primary.textContent='Loading files…'
@@ -1009,7 +1041,8 @@ function flashHalf(step) {
   const drive=doc.build.controller.startsWith('nice_nano') ? ', named NICENANO' : ''
   dialog('Flash the '+side+' half',`<p class="mini">Step ${step+1} of 4</p>
     <ol class="flash-steps ${side}">
-      <li><b>Start its bootloader.</b> Connect the ${side} half to this computer with a USB cable. Double-tap its reset button quickly: a USB drive appears${drive}.</li>
+      <li><b>Start its bootloader.</b> Connect the ${side} half to this computer with a USB cable. Double-tap its reset button quickly: a USB drive appears${drive}.
+        <button type="button" class="ask" data-help="glossary-bootloader">What is a bootloader?</button></li>
       <li><b>Copy the firmware onto the drive.</b> Download the file, then drag it onto the drive.
         ${downloadLink(file,'Download '+side+' half')}
         ${framed ? '<span class="note">To write the file straight onto the drive, open Keebface Studio in its own tab.</span>' : ''}
@@ -1032,6 +1065,7 @@ function flashConnect() {
       : navigator.serial ? '' : '<p class="warn">Connecting needs Web Serial: Chrome or Edge on a computer. The firmware works without it.</p>'}
     <div class="line start"><button type="button" class="primary" id="flash-connect">${icon('usb')}Connect keyboard</button><button type="button" class="primary" id="flash-save" hidden>${icon('keep')}Save to keyboard</button></div>
     <p id="flash-status" role="status"></p>
+    <p class="note"><button type="button" class="ask" data-help="trouble-connect">No keyboard listed, or it does not answer?</button></p>
     <details><summary>The halves do not pair</summary><div class="stack">
       <p>When only the left half types, or the right half stays blank: clear the stored pairing. This also removes the Bluetooth pairings with your computers; pair them again afterwards.</p>
       <ol><li>Flash the settings reset file onto both halves, the same way as the firmware.</li><li>Flash the firmware onto both halves again.</li></ol>
@@ -1052,7 +1086,24 @@ function flashConnect() {
   $('flash-save').onclick=()=>$('keep').click()
   state()
 }
-$('firmware').onclick=()=>flash()
+$('firmware').onclick=chooseRoute
+
+/** Opens Help above any open dialog, at a section or item (`glossary`, `glossary-bootloader`) when given. */
+function openHelp(target) {
+  if (!$('help-body').firstChild) $('help-body').innerHTML=renderHelp(helpSections())
+  if (!$('helpbox').open) $('helpbox').showModal()
+  const at=target && $('help-'+target)
+  const focus=at || $('help-title')
+  focus.tabIndex=-1
+  focus.focus()
+  if (at) at.scrollIntoView({block:'start'})
+  else $('help-body').scrollTop=0
+}
+$('help').onclick=()=>openHelp()
+document.addEventListener('click',e=>{
+  const link=e.target.closest('[data-help]')
+  if (link) openHelp(link.dataset.help)
+})
 
 $('open').onclick=()=>$('file').click()
 $('file').onchange=async e=>{
@@ -1119,7 +1170,7 @@ function unlight() {
   all('.kb-key.on').forEach(k=>k.classList.remove('on'))
 }
 document.addEventListener('keydown',e=>{
-  if (drag || $('modal').open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return
+  if (drag || $('modal').open || $('helpbox').open || /INPUT|SELECT|TEXTAREA/.test(e.target.tagName)) return
   const now=performance.now(), typing=simulation.typing && !meter.idle(now)
   if (simulation.typing) {
     held=modifierBits(e)
@@ -1213,8 +1264,7 @@ async function connect(adopt=true) {
       peerPush:hello.peer ? pusher(connection.peer.set,lost) : null}
   } catch (error) {
     if (transport) transport.close(); else port.close().catch(()=>{})
-    return toast(error.message==='The keyboard did not answer'
-      ? 'The keyboard did not answer. Its firmware needs live mode (CONFIG_ZMK_PANIM_LIVE).' : error.message)
+    return toast(connectError(error))
   }
   $('connect').setAttribute('aria-pressed',true)
   $('connect').querySelector('span').textContent='Disconnect'

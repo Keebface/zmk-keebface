@@ -1,7 +1,7 @@
 import {describe, it, before} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFile} from 'node:fs/promises'
-import {DESIGN_VERSION, capacity, decodeDesign, crc16, encodeDesign, frame, frameParser, connectedHalves, helloFlag, link, mismatch,
+import {DESIGN_VERSION, NO_ANSWER, capacity, connectError, decodeDesign, crc16, encodeDesign, frame, frameParser, connectedHalves, helloFlag, link, mismatch,
   pusher, request, status, GAP_MS, REPLY, NO_EFFECT, WIRE_VERSION} from '../live.js'
 
 // The firmware's own decoder and framing (src/design.c, src/wire.c), built by scripts/build-web.py.
@@ -946,5 +946,32 @@ describe('pusher', () => {
     push.forget()
     push.update(Uint8Array.of(1))
     assert.equal(calls.length, 2)
+  })
+})
+
+describe('connectError', () => {
+  it('points at ZMK Studio\'s port, or at missing live mode, when the keyboard did not answer', () => {
+    assert.equal(connectError(Error(NO_ANSWER)), 'The keyboard did not answer. If it listed two ports, this was ZMK Studio\'s: ' +
+      'connect again and pick the other one. Otherwise its firmware has no live mode (CONFIG_ZMK_PANIM_LIVE).')
+  })
+
+  it('is what a request that timed out rejects with', async () => {
+    const timers = manualTimers()
+    const {transport} = keyboard({silent:true})
+    const pending = link(transport, timers).hello()
+    await Promise.resolve()
+    await Promise.resolve()
+    timers.fire()
+    const error = await pending.catch(e => e)
+
+    assert.match(connectError(error), /this was ZMK Studio's/)
+  })
+
+  it('passes any other error\'s message on unchanged', () => {
+    assert.equal(connectError(Error('The port is already open.')), 'The port is already open.')
+  })
+
+  it('turns a thrown value without a message into text', () => {
+    assert.equal(connectError('lost'), 'lost')
   })
 })

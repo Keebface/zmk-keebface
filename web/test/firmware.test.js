@@ -1,7 +1,7 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
 import {readFileSync} from 'node:fs'
-import {checkArtifact, expand, halfName, manifest, outputs, pinModule, prebuilt, resetName, zephyrCommit} from '../../scripts/firmware.mjs'
+import {checkArtifact, expand, halfName, manifest, outputs, pinModule, prebuilt, prebuiltStudio, resetName, zephyrCommit} from '../../scripts/firmware.mjs'
 import {exporter} from '../export.js'
 import * as fx from './fixtures.js'
 
@@ -58,7 +58,7 @@ describe('variant expansion', () => {
   }
 
   it('rejects a display without a preset size', () => {
-    const hardware = {...fx.hardware(), displays:{...fx.hardware().displays, Epaper:{shields:[], conf:[]}}}
+    const hardware = {...fx.hardware(), displays:{...fx.hardware().displays, Epaper:{shields:[]}}}
 
     assert.throws(() => expand([group({displays:['Epaper']})], hardware), /Unknown displays.*Epaper/)
   })
@@ -125,20 +125,34 @@ describe('variant config folders', () => {
     }
   })
 
-  it('turn live mode on in the central half', () => {
+  it('leave live mode on, as the keebface shield sets it, by writing no live-mode setting', () => {
     const v = variant()
+    const out = configs([v])
 
-    assert.match(configs([v])[v.id + '/config/corne_left.conf'], /^CONFIG_ZMK_PANIM_LIVE=y$/m)
+    for (const path of ['config/corne.conf', 'config/corne_left.conf', 'config/corne_right.conf']) {
+      assert.doesNotMatch(out[v.id + '/' + path], /PANIM_LIVE/, path)
+    }
   })
 
-  it('list a build per half with board and shields from build.yaml, tab-separated', () => {
+  it('list a build per half with board, shields and snippet from build.yaml, tab-separated', () => {
     const v = variant({controllers:['nice_nano']})
 
-    const lines = configs([v])[v.id + '/targets.tsv'].trimEnd().split('\n')
+    const lines = configs([v])[v.id + '/targets.tsv'].split('\n')
 
     assert.deepEqual(lines.slice(0, 2), [
-      'corne-nice_nano-nice_view-default-left\tnice_nano@1.0.0//zmk\tcorne_left nice_view_adapter nice_view',
-      'corne-nice_nano-nice_view-default-right\tnice_nano@1.0.0//zmk\tcorne_right nice_view_adapter nice_view'])
+      'corne-nice_nano-nice_view-default-left\tnice_nano@1.0.0//zmk\tcorne_left nice_view_adapter nice_view keebface\t',
+      'corne-nice_nano-nice_view-default-right\tnice_nano@1.0.0//zmk\tcorne_right nice_view_adapter nice_view keebface\t'])
+  })
+
+  it('leave ZMK Studio out: no snippet, no ZMK Studio settings, and the variant design has it off', () => {
+    const v = variant({keymaps:['miryoku']})
+
+    const out = configs([v])
+
+    assert.equal(design(v).build.studio, false)
+    assert.equal(prebuiltStudio, false)
+    assert.doesNotMatch(out[v.id + '/config/corne.conf'], /ZMK_STUDIO/)
+    assert.doesNotMatch(out[v.id + '/build.yaml'], /snippet/)
   })
 
   it('list no display shields for the OLED, which the keyboard shield already has', () => {
@@ -146,7 +160,7 @@ describe('variant config folders', () => {
 
     const lines = configs([v])[v.id + '/targets.tsv'].trimEnd().split('\n')
 
-    assert.equal(lines[0], 'corne-nice_nano_v2-oled-default-left\tnice_nano//zmk\tcorne_left')
+    assert.equal(lines[0], 'corne-nice_nano_v2-oled-default-left\tnice_nano//zmk\tcorne_left keebface\t')
   })
 
   it('build settings_reset once per controller, with its first variant', () => {
@@ -155,8 +169,8 @@ describe('variant config folders', () => {
     const out = configs(variants)
 
     const resets = variants.map(v => out[v.id + '/targets.tsv'].split('\n').filter(l => l.includes('settings_reset')))
-    assert.deepEqual(resets, [['settings_reset-nice_nano_v2\tnice_nano//zmk\tsettings_reset'], [],
-      ['settings_reset-nice_nano\tnice_nano@1.0.0//zmk\tsettings_reset'], []])
+    assert.deepEqual(resets, [['settings_reset-nice_nano_v2\tnice_nano//zmk\tsettings_reset\t'], [],
+      ['settings_reset-nice_nano\tnice_nano@1.0.0//zmk\tsettings_reset\t'], []])
   })
 
   it('share one west workspace whose manifest has every project of every variant', () => {
@@ -277,7 +291,7 @@ describe('firmware manifest', () => {
 
     const left = 'corne-nice_nano_v2-oled-default-left.uf2', right = 'corne-nice_nano_v2-oled-default-right.uf2'
     assert.deepEqual(index.variants, [{id:'corne-nice_nano_v2-oled-default', keyboard:'corne',
-      controller:'nice_nano_v2', display:'OLED', keymap:'default', halves:{
+      controller:'nice_nano_v2', display:'OLED', keymap:'default', studio:false, halves:{
         left:{path:left, size:left.length, sha256:'ab'.repeat(32)},
         right:{path:right, size:right.length, sha256:'ab'.repeat(32)}}}])
   })

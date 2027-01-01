@@ -11,7 +11,7 @@ const digest = 'b'.repeat(64)
 const half = (path, size = 1024, hash = digest) => ({path, size, sha256:hash})
 const hashOf = bytes => createHash('sha256').update(bytes).digest('hex')
 const variant = (overrides = {}) => ({id:'corne-nice_nano_v2-nice_view-default', keyboard:'corne',
-  controller:'nice_nano_v2', display:'nice!view', keymap:'default',
+  controller:'nice_nano_v2', display:'nice!view', keymap:'default', studio:true,
   halves:{left:half('corne-left.uf2'), right:half('corne-right.uf2')}, ...overrides})
 const manifest = (overrides = {}) => ({version:1, zmk:commit, module:commit, variants:[variant()],
   settingsReset:{nice_nano_v2:half('settings_reset-nice_nano_v2.uf2')}, ...overrides})
@@ -69,6 +69,22 @@ describe('readManifest', () => {
     assert.deepEqual(result, {zmk:commit, module:commit, variants:[variant()],
       settingsReset:{nice_nano_v2:half('settings_reset-nice_nano_v2.uf2')}})
   })
+
+  it('reads a variant without the ZMK Studio field, from a list written before it existed, as built without', () => {
+    const {studio, ...older} = variant()
+
+    assert.equal(read(manifest({variants:[older]})).variants[0].studio, false)
+  })
+
+  it('reports a variant built without ZMK Studio', () => {
+    assert.equal(read(manifest({variants:[variant({studio:false})]})).variants[0].studio, false)
+  })
+
+  for (const studio of ['true', 1, null]) {
+    it('rejects ' + JSON.stringify(studio) + ' as the ZMK Studio field', () => {
+      assert.throws(() => read(manifest({variants:[variant({studio})]})), /bad variant/)
+    })
+  }
 
   it('ignores other top-level fields, such as a Zephyr commit', () => {
     assert.deepEqual(read(manifest({zephyr:commit})), read(manifest()))
@@ -188,6 +204,11 @@ describe('match', () => {
     const m = list(variant({id:'other', keymap:'miryoku'}), variant())
 
     assert.equal(match(m, doc(), fx.hardware()).variant.id, 'corne-nice_nano_v2-nice_view-default')
+  })
+
+  it('tells whether the matched variant has ZMK Studio, whatever the design sets', () => {
+    assert.equal(match(list(), doc({studio:false}), fx.hardware()).variant.studio, true)
+    assert.equal(match(list(variant({studio:false})), doc({studio:true}), fx.hardware()).variant.studio, false)
   })
 
   it('finds the OLED variant for 128 x 32 displays', () => {

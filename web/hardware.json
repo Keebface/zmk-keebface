@@ -16,7 +16,7 @@
     {"id": "puchi_ble_v1", "board": "puchi_ble//zmk", "name": "Puchi-BLE v1"}
   ],
   "displays": {
-    "nice!view": {"shields": ["nice_view_adapter", "nice_view"], "conf": ["CONFIG_NICE_VIEW_WIDGET_STATUS=n"]},
-    "OLED": {"shields": [], "conf": []}
+    "nice!view": {"shields": ["nice_view_adapter", "nice_view"]},
+    "OLED": {"shields": []}
   }
 }
