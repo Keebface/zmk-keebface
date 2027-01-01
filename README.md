@@ -42,11 +42,13 @@ keymap editor of ZMK, and it is not affiliated with ZMK.
    preview only.
 4. Save design downloads the design as JSON. Open loads it again.
 5. Get firmware opens the flash wizard (see below). Its **Export a
-   zmk-config** button opens the export, which has two modes. **New repository** shows the generated
+   zmk-config** button opens the export, which has three modes. **New repository** shows the generated
    files: choose keyboard, controller and keymap, then download
    `zmk-config.zip`. **Add to my zmk-config** is for a zmk-config you already
    build from, with your own keymap: it lists what to add, each with a Copy
-   button (see below).
+   button (see below). **Add to my Miryoku fork** does the same for a fork of
+   `manna-harbour/miryoku_zmk` that builds with Miryoku's own workflow (see
+   below).
 6. Upload the contents of the zip, including the hidden `.github` folder, to a
    new GitHub repository. GitHub Actions builds one `.uf2` file per half. The
    README inside the zip lists the remaining steps. Or build on your own
@@ -119,6 +121,29 @@ File names use the ZMK shield, not the keyboard: Corne 5 and Corne 6 both use
 keymap alone. Copy uses the browser's Clipboard API; where it is not
 available (a page not served over HTTPS or from localhost), the text is
 selected so that you can copy it by hand.
+
+**Add to my Miryoku fork** lists, each with a note and a Copy button:
+
+- `.github/workflows/build-keebface.yml`, a new workflow that calls the
+  fork's `.github/workflows/main.yml` once per half, with the board, the
+  shields, this module in Miryoku's `owner/repo/ref` form, ZMK `main`, and
+  the settings of each half in `kconfig`. It runs from the Actions tab
+  (`workflow_dispatch`) with a read-only token;
+- the one required change in Miryoku's `main.yml`: board ids on ZMK main
+  contain `/` (`nice_nano//zmk`), which artifact names do not allow, so
+  ``run_name=`echo $run_name | tr ' ' '-'` `` becomes
+  ``run_name=`echo $run_name | tr ' /' '--'` ``;
+- the lines for `config/<shield>.conf`, with `CONFIG_ZMK_POINTING=y` for
+  Miryoku's mouse layer;
+- the `kconfig` block of each half again, to replace after a design change;
+- the live-mode overlay, when live mode is on.
+
+Miryoku's workflow clones modules with `git clone -b`, which takes a branch
+or tag but not a commit, so this route builds the module at the head of
+`main`, not at the commit the published Studio pins. It has no input for a
+snippet either, so ZMK Studio is not available through this route. The
+route is generated from a working fork, but the generated workflow itself
+has not been run.
 
 The designer does not build firmware itself. A one-click build from the web
 page is a possible later addition.

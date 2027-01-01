@@ -500,5 +500,85 @@ ${localReadme(doc)}${build.live ? liveReadme(doc) : ''}${build.studio ? studioRe
     ], warnings:warnings(existing)}
   }
 
-  return {files, warnings, shield, additions}
+  // Miryoku's main.yml pastes `kconfig` into `echo "..."` in sh, and puts board, shield and module ids into
+  // YAML, a shell script and git commands. Everything going there is checked against these patterns first:
+  // they leave out quotes other than a Kconfig string's, backslashes, `$`, backticks and newlines.
+  const forkId = /^[A-Za-z0-9_@\/. -]{1,200}$/
+  const kconfigLine = /^CONFIG_[A-Z0-9_]+=(y|n|-?[0-9]+|"[A-Za-z0-9 ._()!-]*")$/
+  const checked = (value, pattern) => {
+    if (!pattern.test(value)) throw Error('Cannot write ' + JSON.stringify(value) + ' into the Miryoku workflow')
+    return value
+  }
+
+  /**
+   * The settings of half `n` as the `kconfig` input of Miryoku's main.yml: one JSON string in a folded YAML
+   * block. Folding joins the lines with spaces; JSON turns \n into a newline and \\\" into \"; sh's echo
+   * then writes ". Comment lines are left out. Lines as in halfConf().
+   */
+  function kconfigBlock(doc, n) {
+    const settings = halfConf(doc, n).trimEnd().split('\n').filter(line => !line.startsWith('#'))
+      .map(line => checked(line, kconfigLine).replace(/"/g, '\\\\\\"'))
+    return '      kconfig: >-\n' + settings.map((line, i) => '        ' + (i ? '\\n' : '["') + line).join('\n') + '"]\n'
+  }
+
+  /**
+   * The module as Miryoku's `modules` input, owner/repo/ref. Miryoku clones it with `git clone -b`, which
+   * takes a branch or tag but no commit, so a pinned commit falls back to the module's main branch.
+   */
+  const forkModule = () => {
+    const {owner, name, revision} = hardware.module
+    return checked(owner + '/' + name + '/' + (fullCommit(revision) ? 'main' : revision), forkId)
+  }
+
+  // Read-only token: the fork's own workflow checks the fork out and uploads artifacts, which needs no more.
+  // Miryoku's MIRYOKU_DEBUG secret is not passed on: the build needs no secret.
+  const forkWorkflow = doc => `# Keebface firmware for the ${find('keyboards',doc.build.keyboard).name}, from Keebface Studio.
+# Builds each half with Miryoku's own main.yml, ZMK main and the Keebface module. The settings of each
+# half are in its kconfig input: one JSON string, so every setting after the first starts with \\n.
+# To change the design, replace the kconfig blocks with new ones from Keebface Studio.
+name: Build Keebface firmware
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+jobs:
+` + [0,1].map(n => `  ${sideNames[n]}:
+    uses: ./.github/workflows/main.yml
+    with:
+      board: '["${checked(find('controllers',doc.build.controller).board, forkId)}"]'
+      shield: '["${checked(shields(doc,n), forkId)}"]'
+      modules: '["${forkModule()}"]'
+      branches: '["zmkfirmware/zmk/main"]'
+${kconfigBlock(doc, n)}`).join('')
+
+  /**
+   * What to add to a fork of manna-harbour/miryoku_zmk that builds with Miryoku's own workflow, in the
+   * shape of additions(). The fork keeps its keymap, so no keymap settings are written, and ZMK Studio is
+   * left out: Miryoku's workflow has no input for a snippet.
+   */
+  function miryokuFork(doc) {
+    const fork = {...doc, build:{...doc.build, keymap:'miryoku', studio:false}}
+    const kb = shield(doc.build), workflowPath = '.github/workflows/build-keebface.yml', moduleRef = forkModule()
+    const central = sideNames[doc.central]
+    return {pieces:[
+      {path:workflowPath, note:'New file in your fork. It builds both halves with Miryoku\'s own main.yml and the Keebface module ' +
+        moduleRef + (fullCommit(hardware.module.revision) ? ', at the head of its main branch: Miryoku\'s workflow cannot take the commit ' +
+        hardware.module.revision + ' that this Studio was built from' : '') + '. Run it from the Actions tab: Build Keebface firmware, Run workflow. ' +
+        'Each half becomes an artifact with its .uf2 file.', text:forkWorkflow(fork)},
+      {path:'.github/workflows/main.yml', note:'One required change in Miryoku\'s workflow. Find the line run_name=`echo $run_name | tr \' \' \'-\'` ' +
+        'in the main step, near "echo \\"run_name=$run_name\\"", and replace it with this line, keeping its indentation. Board ids on ZMK main ' +
+        'contain /, which artifact names do not allow.', text:"run_name=`echo $run_name | tr ' /' '--'`\n"},
+      {path:'config/' + kb + '.conf', note:'Both halves. Add these lines at the end of the file, or create it. CONFIG_ZMK_POINTING=y is ' +
+        'needed for Miryoku\'s mouse layer: leave that line out if the file has it already.', text:sharedConf(fork.build)},
+      ...[0,1].map(n => ({path:workflowPath, note:'The ' + sideNames[n] + ' half\'s settings, already in the file above as the kconfig ' +
+        'of the ' + sideNames[n] + ' job. After a change of the design, replace that block with this one.', text:kconfigBlock(fork, n)})),
+      ...(doc.build.live ? [{path:overlayPath(doc), note:'Live mode, ' + central + ' half. ZMK loads only one overlay per half from ' +
+        'the config folder: if you already have this file, add these lines to it.', text:liveOverlay}] : []),
+      ...(doc.build.studio ? [{path:'ZMK Studio', note:'Not available through this route: Miryoku\'s workflow has no input for the ' +
+        'ZMK Studio snippet, so these pieces leave ZMK Studio out. Use New repository or Add to my zmk-config for ZMK Studio.', text:''}] : []),
+    ], warnings:warnings({...doc, build:{...doc.build, keymap:'default'}})}
+  }
+
+  return {files, warnings, shield, additions, miryokuFork}
 }

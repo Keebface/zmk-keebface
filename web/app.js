@@ -690,12 +690,16 @@ function copy(pre,button) {
     toast('Copied')
   },()=>manual('Copy failed: the text is selected, press Ctrl+C or ⌘C.'))
 }
-// New repository or Add to my zmk-config; kept while the page is open.
+// New repository, Add to my zmk-config or Add to my Miryoku fork; kept while the page is open.
 let exportMode='repo'
-function exportDialog() {
+const exportModes=['repo','add','fork']
+/** The export dialog in `mode`: 'repo' (New repository), 'add' (Add to my zmk-config) or 'fork' (Add to my Miryoku fork). */
+function exportDialog(mode=exportMode) {
+  if (exportModes.includes(mode)) exportMode=mode
+  const {miryokuFork}=exporter(widgets,hardware)
   let shown='config/@_left.conf', keymap=doc.build.keymap
   const field=(id,text,placeholder)=>`<label>${text}<input id="${id}" placeholder="${placeholder}" autocomplete="off" spellcheck="false"><span class="warn" id="${id}-why" hidden></span></label>`
-  const form=dialog('Export a zmk-config',`<div class="tabs modes"><button type="button" id="mode-repo">New repository</button><button type="button" id="mode-add">Add to my zmk-config</button></div>
+  const form=dialog('Export a zmk-config',`<div class="tabs modes"><button type="button" id="mode-repo">New repository</button><button type="button" id="mode-add">Add to my zmk-config</button><button type="button" id="mode-fork">Add to my Miryoku fork</button></div>
     <div class="export-grid"><div>
       <h3>Hardware</h3>
       ${hardwareFields}
@@ -721,7 +725,7 @@ function exportDialog() {
       <div class="stack" id="repo-view"><div class="line"><h3>Files</h3><button type="button" id="copy">${icon('copy')}Copy</button></div>
       <div class="files" id="files"></div>
       <pre class="code" id="code"></pre></div>
-      <div class="stack" id="add-view"><h3>Add to your zmk-config</h3><p class="note" id="add-intro"></p><div class="stack" id="pieces"></div></div>
+      <div class="stack" id="add-view"><h3 id="add-heading"></h3><p class="note" id="add-intro"></p><div class="stack" id="pieces"></div></div>
     </div></div>
     <div id="warnings"></div>
     <p class="note" id="repo-note">Upload the folder to a GitHub repository and GitHub Actions builds the .uf2 files. The README inside the zip has the details.</p>`,
@@ -807,7 +811,7 @@ function exportDialog() {
     e.preventDefault()
     load(e.dataTransfer.files[0])
   }
-  for (const mode of ['repo','add']) $('mode-'+mode).onclick=()=>{exportMode=mode;preview()}
+  for (const mode of exportModes) $('mode-'+mode).onclick=()=>{exportMode=mode;preview()}
   function pieces(list) {
     $('pieces').replaceChildren(...list.map(({path,note,text})=>{
       const piece=document.createElement('div'), head=document.createElement('div'), name=document.createElement('b')
@@ -824,19 +828,23 @@ function exportDialog() {
       p.textContent=note
       pre.className='code'
       pre.textContent=text
-      head.append(name,button)
-      piece.append(head,p,pre)
+      // A piece without text is a note only, with nothing to copy.
+      head.append(name,...text?[button]:[])
+      piece.append(head,p,...text?[pre]:[])
       return piece
     }))
   }
   function preview() {
-    const kb=shield(build()), out=files(doc), add=exportMode==='add'
-    for (const mode of ['repo','add']) $('mode-'+mode).setAttribute('aria-pressed',exportMode===mode)
+    const kb=shield(build()), out=files(doc), add=exportMode!=='repo'
+    for (const mode of exportModes) $('mode-'+mode).setAttribute('aria-pressed',exportMode===mode)
     $('keymap-section').hidden=$('repo-view').hidden=$('repo-note').hidden=form.querySelector('.primary').hidden=add
     $('add-view').hidden=!add
-    const extra=add && additions(doc)
+    const extra=add && (exportMode==='fork' ? miryokuFork(doc) : additions(doc))
     if (add) {
-      $('add-intro').textContent='Keep your keymap and add these pieces. Paths are relative to the root of your zmk-config; files are named after the ZMK shield '+kb+'.'
+      $('add-heading').textContent=exportMode==='fork' ? 'Add to your Miryoku fork' : 'Add to your zmk-config'
+      $('add-intro').textContent=exportMode==='fork'
+        ? 'For a fork of manna-harbour/miryoku_zmk that builds with Miryoku\'s own workflow. The fork keeps its keymap. Paths are relative to the root of your fork; files are named after the ZMK shield '+kb+'.'
+        : 'Keep your keymap and add these pieces. Paths are relative to the root of your zmk-config; files are named after the ZMK shield '+kb+'.'
       pieces(extra.pieces)
     }
     $('remote-path').placeholder='config/'+kb+'.keymap'

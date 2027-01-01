@@ -1074,3 +1074,163 @@ describe('local build', () => {
     assert.match(readme(fx.design({build:fx.build({keyboard:'corne5'})})), /`corne_left\.uf2`/)
   })
 })
+
+describe('Miryoku fork', () => {
+  const fork = (doc, hardware = fx.hardware()) => exporter(fx.widgets(), hardware).miryokuFork(doc)
+  const paths = doc => fork(doc).pieces.map(p => p.path)
+  const workflow = doc => fork(doc).pieces[0].text
+  const half = (doc, n) => lines(files(doc)['config/corne_' + ['left', 'right'][n] + '.conf'])
+  const blocks = doc => fork(doc).pieces.filter(p => p.note.includes('settings, already in the file above')).map(p => p.text)
+  const pinned = () => ({...fx.hardware(), module:{...fx.hardware().module, revision:'f'.repeat(40)}})
+
+  /** The kconfig value as main.yml's `echo "..."` writes it: YAML folds the lines with spaces, JSON decodes, sh unescapes \". */
+  function echoed(block) {
+    const [head, ...rest] = block.trimEnd().split('\n')
+    assert.equal(head, '      kconfig: >-')
+    const value = JSON.parse(rest.map(line => line.trim()).join(' '))
+    assert.ok(Array.isArray(value) && value.length === 1 && typeof value[0] === 'string')
+    return value[0].replace(/\\"/g, '"').split('\n').map(line => line.trim())
+  }
+
+  it('lists the workflow, the main.yml fix, the shared .conf and the settings of each half, each with a note', () => {
+    const {pieces} = fork(fx.design())
+
+    assert.deepEqual(pieces.map(p => p.path), ['.github/workflows/build-keebface.yml', '.github/workflows/main.yml',
+      'config/corne.conf', '.github/workflows/build-keebface.yml', '.github/workflows/build-keebface.yml'])
+    assert.ok(pieces.every(p => p.note && p.text))
+  })
+
+  it('writes a workflow that runs on demand with a read-only token and calls Miryoku\'s main.yml per half', () => {
+    const text = workflow(fx.design())
+
+    assert.match(text, /\non: workflow_dispatch\n/)
+    assert.match(text, /\npermissions:\n  contents: read\n/)
+    assert.equal(text.match(/uses: \.\/\.github\/workflows\/main\.yml/g).length, 2)
+    assert.doesNotMatch(text, /secrets/)
+  })
+
+  it('gives each half its board, shields, the module and ZMK main', () => {
+    const text = workflow(fx.design())
+
+    for (const side of ['left', 'right']) {
+      assert.ok(text.includes(`  ${side}:\n    uses: ./.github/workflows/main.yml\n    with:\n      board: '["nice_nano//zmk"]'\n` +
+        `      shield: '["corne_${side} nice_view_adapter nice_view"]'\n      modules: '["example/zmk-peripheral-animations/main"]'\n` +
+        `      branches: '["zmkfirmware/zmk/main"]'\n`))
+    }
+  })
+
+  it('takes the module at its branch or tag as hardware.json names it', () => {
+    const hardware = {...fx.hardware(), module:{...fx.hardware().module, revision:'v1.2'}}
+
+    assert.match(fork(fx.design(), hardware).pieces[0].text, /modules: '\["example\/zmk-peripheral-animations\/v1\.2"\]'/)
+  })
+
+  it('takes the module at main for a pinned commit, which git clone -b cannot take, and says so', () => {
+    const [piece] = fork(fx.design(), pinned()).pieces
+
+    assert.match(piece.text, /modules: '\["example\/zmk-peripheral-animations\/main"\]'/)
+    assert.match(piece.note, new RegExp('cannot take the commit ' + 'f'.repeat(40)))
+  })
+
+  it('does not mention a commit for a module at a branch', () => {
+    assert.doesNotMatch(fork(fx.design()).pieces[0].note, /commit/)
+  })
+
+  it('has the settings blocks of both halves in the workflow', () => {
+    const doc = fx.design({left:[fx.animation(), fx.battery()]})
+
+    for (const block of blocks(doc)) assert.ok(workflow(doc).includes(block))
+  })
+
+  for (const live of [false, true]) {
+    for (const central of [0, 1]) {
+      it('writes kconfig that parses as JSON and echoes to the .conf lines of each half, ' +
+          (live ? 'with' : 'without') + ' live mode, central ' + ['left', 'right'][central], () => {
+        const doc = fx.design({left:[fx.animation(), fx.battery()], right:[fx.image(), fx.layer()], central,
+          build:fx.build({live})})
+
+        blocks(doc).forEach((block, n) => {
+          assert.deepEqual(echoed(block), half(doc, n).filter(line => !line.startsWith('#')))
+        })
+      })
+    }
+  }
+
+  it('escapes the quotes of a string setting for JSON and for sh, as Daniel\'s fork does', () => {
+    const doc = fx.design({central:1})
+
+    assert.ok(blocks(doc)[1].includes('\\nCONFIG_ZMK_KEYBOARD_NAME=\\\\\\"Corne\\\\\\"'))
+    assert.ok(echoed(blocks(doc)[1]).includes('CONFIG_ZMK_KEYBOARD_NAME="Corne"'))
+  })
+
+  it('refuses a setting that sh or YAML would not take literally', () => {
+    const hardware = fx.hardware()
+    hardware.keyboards[0].name = 'Corne `x` $HOME'
+
+    assert.throws(() => fork(fx.design({central:1}), hardware), /Cannot write .* into the Miryoku workflow/)
+  })
+
+  it('refuses a board with a quote', () => {
+    const hardware = fx.hardware()
+    hardware.controllers[0].board = "nice_nano'//zmk"
+
+    assert.throws(() => fork(fx.design(), hardware), /Cannot write/)
+  })
+
+  it('writes the one-line fix for artifact names in Miryoku\'s main.yml and says where it goes', () => {
+    const piece = fork(fx.design()).pieces[1]
+
+    assert.equal(piece.text, "run_name=`echo $run_name | tr ' /' '--'`\n")
+    assert.ok(piece.note.includes("run_name=`echo $run_name | tr ' ' '-'`"))
+  })
+
+  it('writes the shared settings with pointing for Miryoku\'s mouse layer, and says to append them', () => {
+    const piece = fork(fx.design()).pieces[2]
+
+    assert.equal(piece.text, files(fx.design({build:miryokuBuild()}))['config/corne.conf'])
+    assert.match(piece.note, /Add these lines at the end of the file, or create it\. CONFIG_ZMK_POINTING=y is needed for Miryoku's mouse layer/)
+  })
+
+  it('adds the live-mode overlay of the central half when live mode is on', () => {
+    for (const central of [0, 1]) {
+      const doc = fx.design({central, build:fx.build({live:true})})
+      const overlay = fork(doc).pieces.find(p => p.path.endsWith('.overlay'))
+
+      assert.equal(overlay.path, 'config/corne_' + ['left', 'right'][central] + '.overlay')
+      assert.equal(overlay.text, files(doc)[overlay.path])
+    }
+  })
+
+  it('has no overlay without live mode', () => {
+    assert.equal(paths(fx.design()).some(p => p.endsWith('.overlay')), false)
+  })
+
+  it('leaves ZMK Studio out and says why in a note without text, as Miryoku\'s workflow has no snippet input', () => {
+    const doc = fx.design({build:fx.build({studio:true})})
+    const {pieces} = fork(doc)
+
+    assert.deepEqual(pieces.at(-1), {path:'ZMK Studio', text:'', note:pieces.at(-1).note})
+    assert.match(pieces.at(-1).note, /^Not available through this route: Miryoku's workflow has no input for the ZMK Studio snippet/)
+    assert.equal(pieces.some(p => /ZMK_STUDIO|snippet:/.test(p.text)), false)
+  })
+
+  it('names the files after the shield of a keyboard that shares one', () => {
+    const doc = fx.design({build:fx.build({keyboard:'corne5', live:true})})
+
+    assert.deepEqual(paths(doc).filter(p => p.startsWith('config/')), ['config/corne.conf', 'config/corne_left.overlay'])
+  })
+
+  it('has no keymap warnings, but keeps the others', () => {
+    const doc = fx.design({build:fx.build({keymap:'own', keyboard:'lily58'})})
+
+    assert.deepEqual(fork(doc).warnings, ['Lily58 has not been build-tested with this designer yet.'])
+  })
+
+  it('leaves the design unchanged', () => {
+    const doc = fx.design({build:fx.build({keymap:'own', studio:true})})
+
+    fork(doc)
+
+    assert.deepEqual([doc.build.keymap, doc.build.studio], ['own', true])
+  })
+})
