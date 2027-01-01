@@ -41,7 +41,8 @@ described below.
    Bluetooth profile and connection, modifiers). They drive the browser
    preview only.
 4. Save design downloads the design as JSON. Open loads it again.
-5. Export firmware has two modes. **New repository** shows the generated
+5. Get firmware opens the flash wizard (see below). Its **Export a
+   zmk-config** button opens the export, which has two modes. **New repository** shows the generated
    files: choose keyboard, controller and keymap, then download
    `zmk-config.zip`. **Add to my zmk-config** is for a zmk-config you already
    build from, with your own keymap: it lists what to add, each with a Copy
@@ -73,6 +74,39 @@ selected so that you can copy it by hand.
 
 The designer does not build firmware itself. A one-click build from the web
 page is a possible later addition.
+
+### Flashing ready-made firmware
+
+**Get firmware** walks you through putting firmware on the keyboard without
+a GitHub account or a build:
+
+1. It checks the keyboard, controller, displays and keymap of the design
+   against the ready-made firmware files that the published Studio serves from
+   `firmware/index.json`. Each file is downloaded and checked against the size
+   and SHA-256 in that list before it is offered.
+2. For each half, right first: double-tap the reset button so that the half
+   shows up as a USB drive (NICENANO on a nice!nano), then drag the
+   downloaded `.uf2` file onto it. In Chrome and Edge on a computer, **Copy to
+   the drive** writes the file straight onto the drive instead, after checking
+   that the picked folder is a UF2 bootloader drive. This path is marked
+   experimental: it has not been tried on a keyboard yet.
+3. With the left half plugged in, **Connect keyboard** sends the design to it
+   over USB (Web Serial), and **Save to keyboard** stores it. The left half
+   passes the right half's design on, so the right half needs no cable.
+
+When the design does not fit a ready-made file (a custom display size,
+different displays per half, the right half as central, a keymap of your own,
+changed Miryoku options, or hardware without ready-made firmware), the wizard
+says why and leads to the export instead. A settings reset file for halves
+that do not pair is in the last step. When a keyboard is connected and its
+firmware was built with `CONFIG_ZMK_PANIM_LIVE_BOOTLOADER`, the wizard offers
+to restart each half into its bootloader instead of the double-tap; the
+ready-made files are built without it.
+
+The ready-made files exist only on the published site: a Studio served from a
+local checkout has no `firmware/` folder and offers the export only. The
+wizard's keyboard and drive actions are off when the Studio is shown inside
+another site's frame.
 
 ### Supported hardware
 
