@@ -21,29 +21,23 @@
 
 enum panim_wire_type {
     /* reply: status, wire version, screen w, screen h, effects, widgets, then (since the
-     * bootloader and peer requests) enum panim_wire_hello_flag bits */
+     * peer requests) enum panim_wire_hello_flag bits */
     PANIM_WIRE_HELLO = 1,
     PANIM_WIRE_SET = 2,   /* payload: design blob, shown at once but not stored */
     PANIM_WIRE_SAVE = 3,  /* store the shown design so it survives a restart */
     PANIM_WIRE_RESET = 4, /* forget the stored design and show the firmware's built-in one */
     PANIM_WIRE_GET = 5,   /* reply: status, then the blob of the design on screen */
-    PANIM_WIRE_BOOTLOADER = 6, /* restart into the UF2 bootloader, shortly after the reply */
     /* The same for the peripheral half of a split keyboard, through the central half, which
      * keeps the peripheral's design and relays it. PEER_GET replies with the central's copy;
      * an empty blob means that the peripheral shows its own built-in design. PEER_SET checks
-     * only what does not depend on the peripheral's screen. PEER_BOOTLOADER replies OK once
-     * the request left for the peripheral, which does not confirm it. */
+     * only what does not depend on the peripheral's screen. */
     PANIM_WIRE_PEER_SET = 7,
     PANIM_WIRE_PEER_SAVE = 8,
     PANIM_WIRE_PEER_RESET = 9,
     PANIM_WIRE_PEER_GET = 10,
-    PANIM_WIRE_PEER_BOOTLOADER = 11,
 };
 
 enum panim_wire_hello_flag {
-    /* BOOTLOADER and PEER_BOOTLOADER work: the build allows them (ZMK_PANIM_LIVE_BOOTLOADER)
-     * and ZMK's &bootloader behaviour exists. Without it both answer UNKNOWN_TYPE. */
-    PANIM_WIRE_HAS_BOOTLOADER = 1,
     PANIM_WIRE_HAS_PEER = 2,       /* the PEER_ requests work: central of a split keyboard */
     PANIM_WIRE_PEER_CONNECTED = 4, /* the peripheral half is connected now */
 };

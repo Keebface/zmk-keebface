@@ -9,7 +9,7 @@ import {resize} from './image.js'
 import {halfModel,halfSvg,keyForCode} from './keyboard.js'
 import {drawBits,uploadDialog,drawDialog} from './paint.js'
 import {capacity,connectedHalves,decodeDesign,encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
-import {bootloaderInfo,fetchFirmware,fileName,loadManifest,match,prebuiltKeymaps,restartOutcome} from './flash.js'
+import {bootloaderInfo,fetchFirmware,fileName,loadManifest,match,prebuiltKeymaps} from './flash.js'
 
 const $ = id => document.getElementById(id)
 const all = selector => [...document.querySelectorAll(selector)]
@@ -1003,16 +1003,13 @@ async function copyToDrive(file) {
 }
 function flashHalf(step) {
   const n=flashOrder[step-1], side=sideIds[n], file=flashing.files[side]
-  const peer=n!==doc.central
   // In a frame another site could steer the clicks: nothing that reaches the keyboard or a drive runs there.
   const framed=window.top!==window.self
-  const restartable=!framed && keyboard?.hello.bootloader && (!peer || keyboard.hello.peer)
   const direct=!framed && !!window.showDirectoryPicker
   const drive=doc.build.controller.startsWith('nice_nano') ? ', named NICENANO' : ''
   dialog('Flash the '+side+' half',`<p class="mini">Step ${step+1} of 4</p>
     <ol class="flash-steps ${side}">
-      <li><b>Start its bootloader.</b> ${restartable ? 'The keyboard is connected: restart this half from here. A USB drive appears'+drive+'.<button type="button" id="restart">Restart into bootloader</button>'
-        : 'Connect the '+side+' half to this computer with a USB cable. Double-tap its reset button quickly: a USB drive appears'+drive+'.'}</li>
+      <li><b>Start its bootloader.</b> Connect the ${side} half to this computer with a USB cable. Double-tap its reset button quickly: a USB drive appears${drive}.</li>
       <li><b>Copy the firmware onto the drive.</b> Download the file, then drag it onto the drive.
         ${downloadLink(file,'Download '+side+' half')}
         ${framed ? '<span class="note">To write the file straight onto the drive, open Keebface Studio in its own tab.</span>' : ''}
@@ -1025,21 +1022,6 @@ function flashHalf(step) {
   if (direct) $('direct').onclick=async()=>{
     const message=await copyToDrive(file)
     if (message) flashStatus(message)
-  }
-  if (restartable) $('restart').onclick=async()=>{
-    $('restart').disabled=true
-    if (!peer) keyboard.restarting=true
-    try { await (peer ? keyboard.connection.peer.bootloader() : keyboard.connection.bootloader()) } catch (error) {
-      const problem=restartOutcome(error,peer)
-      if (problem) {
-        if (keyboard) keyboard.restarting=false
-        $('restart').disabled=false
-        return flashStatus(problem)
-      }
-    }
-    // The central half has left USB: forget the connection without reporting it as lost.
-    if (!peer) unplugged()
-    flashStatus('The '+side+' half restarts into its bootloader. Copy the file when the drive appears.')
   }
 }
 function flashConnect() {
@@ -1176,8 +1158,6 @@ addEventListener('blur',unlight)
 let keyboard=null
 function unplugged(message) {
   if (!keyboard) return
-  // A half restarting into its bootloader on request leaves USB on purpose.
-  if (keyboard.restarting) message=''
   keyboard.transport.close()
   keyboard=null
   $('connect').setAttribute('aria-pressed',false)

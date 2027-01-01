@@ -49,4 +49,3 @@ bool panim_relay_offer(const uint8_t *blob, uint16_t len);
 size_t panim_relay_latest(uint8_t *out);
 int panim_relay_write(bool keep); /* as panim_live_write(), for the peer's design */
 bool panim_relay_connected(void);
-int panim_relay_bootloader(void); /* panim_live_queue only */

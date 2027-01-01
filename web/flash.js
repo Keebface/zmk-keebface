@@ -186,14 +186,3 @@ export const fileName = entry => entry.path.split('/').pop()
  * writing, so that a folder picked by mistake gets no file.
  */
 export const bootloaderInfo = text => typeof text === 'string' && /^UF2 Bootloader\b/.test(text)
-
-/**
- * After a request to restart a half into its bootloader fails: '' when the failure means it restarted,
- * otherwise the sentence to show. The central half acknowledges and then drops off USB, so a reply that
- * never came (no status byte: a timeout or a closed port) means it went. The peripheral's request is
- * answered by the central half, which stays connected, so any failure there is real.
- */
-export function restartOutcome(error, peer) {
-  if (!peer && error?.status === undefined) return ''
-  return error?.message || 'The keyboard did not restart.'
-}

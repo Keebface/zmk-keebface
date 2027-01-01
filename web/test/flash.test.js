@@ -2,7 +2,7 @@ import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {MANIFEST, bootloaderInfo, fetchFirmware, fileName, firmwareLimit, firmwareProblem, loadManifest, manifestLimit,
-  match, readManifest, restartOutcome, safePath, sha256} from '../flash.js'
+  match, readManifest, safePath, sha256} from '../flash.js'
 import * as fx from './fixtures.js'
 
 const BASE = 'https://example.test/studio/index.html'
@@ -395,28 +395,3 @@ describe('bootloaderInfo', () => {
   }
 })
 
-describe('restartOutcome', () => {
-  it('counts a central half that stopped answering as restarted', () => {
-    assert.equal(restartOutcome(Error('The keyboard did not answer'), false), '')
-  })
-
-  it('reports a central half that refused', () => {
-    const error = Object.assign(Error('Double-tap the reset button instead.'), {status:2})
-
-    assert.equal(restartOutcome(error, false), 'Double-tap the reset button instead.')
-  })
-
-  it('reports a peripheral that did not answer', () => {
-    assert.equal(restartOutcome(Error('The keyboard did not answer'), true), 'The keyboard did not answer')
-  })
-
-  it('reports a peripheral that is not connected', () => {
-    const error = Object.assign(Error('The other half is not connected.'), {status:3})
-
-    assert.equal(restartOutcome(error, true), 'The other half is not connected.')
-  })
-
-  it('has a sentence for a failure without a message', () => {
-    assert.equal(restartOutcome(Object.assign(Error(''), {status:3}), false), 'The keyboard did not restart.')
-  })
-})

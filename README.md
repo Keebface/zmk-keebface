@@ -98,10 +98,7 @@ When the design does not fit a ready-made file (a custom display size,
 different displays per half, the right half as central, a keymap of your own,
 changed Miryoku options, or hardware without ready-made firmware), the wizard
 says why and leads to the export instead. A settings reset file for halves
-that do not pair is in the last step. When a keyboard is connected and its
-firmware was built with `CONFIG_ZMK_PANIM_LIVE_BOOTLOADER`, the wizard offers
-to restart each half into its bootloader instead of the double-tap; the
-ready-made files are built without it.
+that do not pair is in the last step.
 
 The ready-made files exist only on the published site: a Studio served from a
 local checkout has no `firmware/` folder and offers the export only. The

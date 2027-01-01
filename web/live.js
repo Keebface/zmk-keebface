@@ -8,10 +8,9 @@ export const OLDEST_DESIGN_VERSION = 2
 export const NO_EFFECT = 0xff
 export const REPLY = 0x80
 export const GAP_MS = 1000
-export const request = {hello:1, set:2, save:3, reset:4, get:5, bootloader:6,
-  peerSet:7, peerSave:8, peerReset:9, peerGet:10, peerBootloader:11}
+export const request = {hello:1, set:2, save:3, reset:4, get:5, peerSet:7, peerSave:8, peerReset:9, peerGet:10}
 /** Bits of the last hello byte; firmware from before these requests sends no such byte. */
-export const helloFlag = {bootloader:1, peer:2, peerConnected:4}
+export const helloFlag = {peer:2, peerConnected:4}
 /** Reply status bytes, as enum panim_wire_status in the firmware. */
 export const status = {ok:0, badDesign:1, unknownType:2, failed:3}
 /** ZMK's USB vendor and product id, to offer only keyboards in the browser's port list. */
@@ -184,19 +183,9 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
       {status:reply[0]})
   }
 
-  /** Restarts a half into its UF2 bootloader; the keyboard acknowledges first, then drops off USB.
-   *  Firmware built without CONFIG_ZMK_PANIM_LIVE_BOOTLOADER answers as if it did not know the request. */
-  const bootloader = (type, failed) => checked(type).then(() => {}, error => {
-    if (error.status === status.unknownType) {
-      error.message = 'This keyboard firmware cannot restart into its bootloader on request. ' +
-        'Double-tap the reset button instead.'
-    } else if (failed && error.status === status.failed) error.message = failed
-    throw error
-  })
-
   return {
     /**
-     * What the firmware is: {version, w, h, effects, widgets, bootloader, peer, peerConnected}. `peer`: this
+     * What the firmware is: {version, w, h, effects, widgets, peer, peerConnected}. `peer`: this
      * is the central half of a split keyboard and reaches the peripheral's design through the methods of
      * `peer`; `peerConnected`: the peripheral half is connected now.
      */
@@ -205,8 +194,7 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
       if (reply.length < 6) throw Error('The keyboard sent an incomplete answer')
       const flags = reply[6] ?? 0
       return {version:reply[1], w:reply[2], h:reply[3], effects:reply[4], widgets:reply[5],
-        bootloader:!!(flags & helloFlag.bootloader), peer:!!(flags & helloFlag.peer),
-        peerConnected:!!(flags & helloFlag.peerConnected)}
+        peer:!!(flags & helloFlag.peer), peerConnected:!!(flags & helloFlag.peerConnected)}
     },
     /** Shows a design blob on the keyboard without storing it. */
     set: blob => checked(request.set, blob).then(() => {}),
@@ -216,8 +204,6 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
     reset: () => checked(request.reset).then(() => {}),
     /** The blob of the design that the keyboard shows. */
     get: () => checked(request.get).then(reply => reply.subarray(1)),
-    /** Restarts the connected half into its bootloader, to copy a firmware file onto it. */
-    bootloader: () => bootloader(request.bootloader),
     /**
      * The peripheral half of a split keyboard, through the central half, which keeps the design and passes
      * it on over the split link. Only when hello() reports `peer`.
@@ -231,8 +217,6 @@ export function link(transport, {timeout = 2000, setTimer = setTimeout, clearTim
       reset: () => checked(request.peerReset).then(() => {}),
       /** The central's copy of the peripheral's design; empty when the peripheral shows its built-in one. */
       get: () => checked(request.peerGet).then(reply => reply.subarray(1)),
-      /** Restarts the peripheral into its bootloader. Nothing confirms that it arrived. */
-      bootloader: () => bootloader(request.peerBootloader, 'The other half is not connected.'),
     },
   }
 }

@@ -187,15 +187,6 @@ void panim_relay_start(void) {
     request(CONNECT_PASSES, CONNECT_DELAY_MS);
 }
 
-int panim_relay_bootloader(void) {
-    if (!panim_relay_connected()) return -ENOTCONN;
-    /* ZMK's &bootloader behaviour runs on the peripheral when invoked there, as for a key on
-     * that half; its name is fixed in app/dts/behaviors/reset.dtsi. */
-    struct zmk_behavior_binding binding = {.behavior_dev = "bootload"};
-    struct zmk_behavior_binding_event event = {.timestamp = k_uptime_get()};
-    return zmk_split_central_invoke_behavior(SOURCE, &binding, event, true);
-}
-
 #if IS_ENABLED(CONFIG_ZMK_SPLIT_BLE)
 /* Connections in which this half is the Bluetooth central: those go to peripheral halves. */
 static atomic_t peers;

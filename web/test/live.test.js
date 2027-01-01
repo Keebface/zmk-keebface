@@ -434,7 +434,6 @@ function keyboard({w = 68, h = 160, silent = false, failStore = false, shown = n
         }
         if (type === request.save || type === request.reset) answer = [failStore ? 3 : 0]
         if (type === request.get) answer = shown ? [0, ...shown] : [3]
-        if (flags !== null && type === request.bootloader) answer = [flags & helloFlag.bootloader ? 0 : 3]
         if (relays && type === request.peerSet) {
           const {error} = decode(Uint8Array.from(payload), 255, 255)
           answer = error ? [1, error] : [0]
@@ -442,7 +441,6 @@ function keyboard({w = 68, h = 160, silent = false, failStore = false, shown = n
         }
         if (relays && (type === request.peerSave || type === request.peerReset)) answer = [failStore ? 3 : 0]
         if (relays && type === request.peerGet) answer = [0, ...peer]
-        if (relays && type === request.peerBootloader) answer = [flags & helloFlag.peerConnected ? 0 : 3]
         if (type in answers) answer = [answers[type]]
         transport.onData(frame(type | REPLY, answer))
       }
@@ -470,16 +468,17 @@ describe('link', () => {
     const {transport} = keyboard({w:32, h:128})
     assert.deepEqual(await link(transport).hello(),
       {version:WIRE_VERSION, w:32, h:128, effects:firmware.effect_count(), widgets:firmware.widget_count(),
-        bootloader:false, peer:false, peerConnected:false})
+        peer:false, peerConnected:false})
   })
 
   it('reads each flag of the last hello byte', async () => {
     const read = async flags => {
-      const {bootloader, peer, peerConnected} = await link(keyboard({flags}).transport).hello()
-      return [bootloader, peer, peerConnected]
+      const {peer, peerConnected} = await link(keyboard({flags}).transport).hello()
+      return [peer, peerConnected]
     }
+    // The lowest bit is unused: an earlier test firmware set it for a request that no longer exists.
     assert.deepEqual(await Promise.all([1, 2, 4, 0].map(read)),
-      [[true, false, false], [false, true, false], [false, false, true], [false, false, false]])
+      [[false, false], [true, false], [false, true], [false, false]])
   })
 
   it('ignores hello bytes after the flags, which newer firmware may add', async () => {
@@ -666,43 +665,6 @@ describe('link to the peripheral half', () => {
     const {transport} = keyboard()
     await assert.rejects(link(transport).peer.get(), error => error.status === status.unknownType &&
       /does not know this request/.test(error.message))
-  })
-})
-
-describe('bootloader', () => {
-  it('asks the connected half to restart into its bootloader', async () => {
-    const {transport} = keyboard({flags:helloFlag.bootloader})
-    await link(transport).bootloader()
-    assert.deepEqual(transport.sent.map(bytes => bytes[2]), [request.bootloader])
-  })
-
-  it('asks for the peripheral through the central', async () => {
-    const {transport} = keyboard({flags:helloFlag.peer | helloFlag.peerConnected})
-    await link(transport).peer.bootloader()
-    assert.deepEqual(transport.sent.map(bytes => bytes[2]), [request.peerBootloader])
-  })
-
-  it('tells to double-tap reset when the firmware does not know the request', async () => {
-    const {transport} = keyboard()
-    const connection = link(transport)
-    await assert.rejects(connection.bootloader(), error => error.status === status.unknownType &&
-      /cannot restart into its bootloader on request\. Double-tap the reset button/.test(error.message))
-    await assert.rejects(connection.peer.bootloader(), /Double-tap the reset button/)
-  })
-
-  it('passes a failed restart of the connected half on unchanged', async () => {
-    const {transport} = keyboard({answers:{[request.bootloader]:status.failed}})
-    await assert.rejects(link(transport).bootloader(), error => error.status === status.failed && !/other half/.test(error.message))
-  })
-
-  it('reports a peripheral that is not connected', async () => {
-    const {transport} = keyboard({flags:helloFlag.peer})
-    await assert.rejects(link(transport).peer.bootloader(), /other half is not connected/)
-  })
-
-  it('passes other refusals on unchanged', async () => {
-    const {transport} = keyboard({answers:{[request.bootloader]:7}})
-    await assert.rejects(link(transport).bootloader(), error => error.status === 7 && /reported error 7/.test(error.message))
   })
 })
 

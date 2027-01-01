@@ -12,8 +12,6 @@
 #include <zephyr/kernel.h>
 #include <zephyr/sys/atomic.h>
 #include <zephyr/sys/ring_buffer.h>
-#include <drivers/behavior.h>
-#include <zmk/behavior.h>
 #include "limit.h"
 #include "live.h"
 #include "wire.h"
@@ -24,13 +22,6 @@ BUILD_ASSERT(DT_HAS_CHOSEN(panim_live_uart),
              "(see the README)");
 
 #define RELAY IS_ENABLED(CONFIG_ZMK_PANIM_LIVE_RELAY_SEND)
-/* ZMK's &bootloader behaviour; its name is fixed in app/dts/behaviors/reset.dtsi. */
-#define BOOTLOADER "bootload"
-/* Time for the acknowledgement to leave over USB before the restart cuts the port. */
-#define BOOTLOADER_DELAY_MS 200
-/* Off unless asked for: the request lets a program on the host start a firmware update. */
-#define BOOTLOADER_ALLOWED                                                                         \
-    (IS_ENABLED(CONFIG_ZMK_PANIM_LIVE_BOOTLOADER) && zmk_behavior_get_binding(BOOTLOADER))
 
 static const struct device *const uart = DEVICE_DT_GET(DT_CHOSEN(panim_live_uart));
 
@@ -115,13 +106,6 @@ static void report(uint8_t type) {
     }
 }
 
-static void restart_into_bootloader(struct k_work *item) {
-    struct zmk_behavior_binding binding = {.behavior_dev = BOOTLOADER};
-    struct zmk_behavior_binding_event event = {.timestamp = k_uptime_get()};
-    behavior_keymap_binding_pressed(&binding, event);
-}
-static K_WORK_DELAYABLE_DEFINE(bootloader_work, restart_into_bootloader);
-
 /* RESET already replaced the newest design with the built-in one when it arrived, so with
  * SAVE and RESET both waiting one write of the newest design serves the two: whichever came
  * last decides what it is. RESET alone always forgets the stored design. The same holds for
@@ -141,11 +125,6 @@ static void work(struct k_work *item) {
 #if RELAY
     store(todo, PANIM_WIRE_PEER_SAVE, PANIM_WIRE_PEER_RESET, panim_relay_write);
     if (todo & BIT(PANIM_WIRE_PEER_GET)) report(PANIM_WIRE_PEER_GET);
-    if (todo & BIT(PANIM_WIRE_PEER_BOOTLOADER)) {
-        /* Nothing confirms that the peer got it: OK means it left this half. */
-        reply_status(PANIM_WIRE_PEER_BOOTLOADER,
-                     panim_relay_bootloader() ? PANIM_WIRE_FAILED : PANIM_WIRE_OK);
-    }
 #endif
 }
 
@@ -183,7 +162,7 @@ static bool valid(uint8_t type, int screen_w, int screen_h) {
 }
 
 static uint8_t hello_flags(void) {
-    uint8_t flags = BOOTLOADER_ALLOWED ? PANIM_WIRE_HAS_BOOTLOADER : 0;
+    uint8_t flags = 0;
 #if RELAY
     flags |= PANIM_WIRE_HAS_PEER | (panim_relay_connected() ? PANIM_WIRE_PEER_CONNECTED : 0);
 #endif
@@ -213,21 +192,11 @@ static void handle(void) {
     case PANIM_WIRE_GET:
         defer_report(wire.type);
         return;
-    case PANIM_WIRE_BOOTLOADER:
-        if (!BOOTLOADER_ALLOWED) break;
-        reply_status(wire.type, PANIM_WIRE_OK);
-        k_work_schedule_for_queue(&panim_live_queue, &bootloader_work,
-                                  K_MSEC(BOOTLOADER_DELAY_MS));
-        return;
 #if RELAY
     case PANIM_WIRE_PEER_SET:
         if (!valid(wire.type, 255, 255)) return;
         panim_relay_offer(frame, wire.length);
         reply_status(wire.type, PANIM_WIRE_OK);
-        return;
-    case PANIM_WIRE_PEER_BOOTLOADER:
-        if (!BOOTLOADER_ALLOWED) break;
-        defer(wire.type);
         return;
     case PANIM_WIRE_PEER_RESET:
         panim_relay_offer(NULL, 0);
@@ -240,7 +209,6 @@ static void handle(void) {
         return;
 #endif
     }
-    /* Also the answer to a bootloader request that this build does not allow. */
     reply_status(wire.type, PANIM_WIRE_UNKNOWN_TYPE);
 }
 
