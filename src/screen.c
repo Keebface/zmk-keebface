@@ -1,7 +1,6 @@
 /*
- * Standalone mode: this module provides ZMK's custom status screen,
- * showing only the animation. Do not combine with another module that
- * also implements zmk_display_status_screen() (e.g. zmk-nice-oled).
+ * ZMK's custom status screen, provided by this module. Do not combine it
+ * with another module that also implements zmk_display_status_screen().
  * SPDX-License-Identifier: MIT
  */
 #include <zmk/display/status_screen.h>

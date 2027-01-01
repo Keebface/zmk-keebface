@@ -1,12 +1,13 @@
 config ZMK_PANIM
     bool "Peripheral animations (runtime-rendered)"
     default n
+    depends on ZMK_DISPLAY_STATUS_SCREEN_CUSTOM
     select LV_USE_CANVAS
     help
-      Procedural animations for the peripheral display, computed live on
-      the MCU instead of stored as frames. Integrates with zmk-nice-oled
-      (set CONFIG_NICE_OLED_EXTERNAL_WIDGET=y there) or standalone via
-      ZMK_PANIM_STANDALONE.
+      Procedural animations for a keyboard display, computed live on the
+      MCU instead of stored as frames. The module provides ZMK's custom
+      status screen, so it needs CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y
+      and cannot be combined with another module that provides that screen.
 
 if ZMK_PANIM
 
@@ -116,8 +117,7 @@ config ZMK_PANIM_HEIGHT
     int "Animation height in portrait pixels"
     default 80
     help
-      Height along the long axis of the display (max 128 on a 128x32 OLED,
-      but leave room for status widgets in companion mode).
+      Height along the long axis of the display (max 128 on a 128x32 OLED).
 
 config ZMK_PANIM_X
     int "Canvas X position (landscape screen coordinates)"
@@ -144,15 +144,6 @@ config ZMK_PANIM_ROTATE_180
     help
       Flip the animation for displays mounted the other way around, e.g.
       when motion runs toward the wrong end of the screen.
-
-config ZMK_PANIM_STANDALONE
-    bool "Provide the ZMK custom status screen (no zmk-nice-oled)"
-    default n
-    help
-      Compiles this module's own minimal status screen showing only the
-      animation. Requires CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y and
-      must not be combined with another module that provides the custom
-      status screen (e.g. zmk-nice-oled).
 
 rsource "Kconfig.layout"
 
