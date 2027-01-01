@@ -23,10 +23,10 @@ display of a split keyboard, see a live preview, and export a zmk-config folder
 that builds the firmware in your own GitHub repository. The preview runs the
 same C renderers as the firmware, compiled to WebAssembly.
 
-The editor will be hosted on GitHub Pages at
-<https://delneet.github.io/zmk-peripheral-animations/> once Pages is enabled
-for this repository. It is not published yet. Until then, run it locally as
-described below.
+The editor is published from the `main` branch at
+<https://studio.keebface.com/>. You can also run it locally as described
+below. Keebface Studio is an independent project: it is not ZMK Studio, the
+keymap editor of ZMK, and it is not affiliated with ZMK.
 
 ### Using the designer
 
@@ -83,7 +83,7 @@ been built yet, and the dialog marks them as untested.
 
 | Type | Entries |
 |------|---------|
-| Keyboards | Corne (build-tested), Lily58, Sofle, Microdox, Jorne, Jian, Elephant42 |
+| Keyboards | Corne 5 and Corne 6 (build-tested), Lily58 (build-tested), Sofle, Jorne |
 | Controllers | nice!nano v2 (build-tested), nice!nano v1, nRFMicro 1.3 / 1.4, Puchi-BLE v1 |
 | Displays | nice!view, 128 × 32 OLED |
 
