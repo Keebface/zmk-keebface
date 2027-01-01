@@ -145,6 +145,19 @@ config ZMK_PANIM_ROTATE_180
       Flip the animation for displays mounted the other way around, e.g.
       when motion runs toward the wrong end of the screen.
 
+config ZMK_PANIM_PAUSE_ON_IDLE
+    bool "Pause the animation while the keyboard is idle"
+    default y
+    help
+      Stops the animation when ZMK reports the keyboard idle (after
+      CONFIG_ZMK_IDLE_TIMEOUT, 30 seconds without a key press by default)
+      and continues it on the next key press, to save battery. Widgets,
+      and designs pushed in live mode, still update about once a second.
+      Turn it off to keep the animation running, for example on a keyboard
+      that always runs from USB power. A display that ZMK blanks when idle
+      (CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE, the default for SSD1306 OLEDs)
+      shows nothing while idle either way.
+
 rsource "Kconfig.layout"
 
 endif # ZMK_PANIM
