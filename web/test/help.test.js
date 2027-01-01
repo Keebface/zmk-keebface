@@ -210,3 +210,19 @@ describe('markup code', () => {
     assert.equal(markup('run `a.sh`'), 'run <code>a.sh</code>')
   })
 })
+
+describe('the support link in the footer', () => {
+  const link = html.match(/<footer>[\s\S]*<\/footer>/)[0].match(/<a class="support"[^>]*>([^<]*)<\/a>/)
+
+  it('is a plain link to the Ko-fi page that opens in a new tab without access to the Studio', () => {
+    assert.ok(link, 'the footer has a support link')
+    assert.match(link[0], /href="https:\/\/ko-fi\.com\/keebface"/)
+    assert.match(link[0], /target="_blank"/)
+    assert.match(link[0], /rel="noopener"/)
+    assert.equal(link[1], 'Support Keebface')
+  })
+
+  it('loads nothing from Ko-fi: no script, image or frame', () => {
+    assert.doesNotMatch(html, /<(script|img|iframe)[^>]*ko-fi/i)
+  })
+})
