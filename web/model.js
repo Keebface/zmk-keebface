@@ -44,6 +44,10 @@ export function keymapProblem(text) {
 }
 
 /** The animation slot holds an effect, or a still image under this reserved key. */
+/** The design as written to a file: a pasted keymap can hold private macros, so it only
+ *  travels while it is the keymap in use. The editor's own storage keeps it either way. */
+export const shareable = doc => doc.build.keymap === 'own' ? doc : {...doc, build:{...doc.build, ownKeymap:''}}
+
 export const IMAGE = 'image'
 
 export function editorModel(widgets, effects, hardware) {

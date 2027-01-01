@@ -176,6 +176,12 @@ describe('half .conf files', () => {
 })
 
 describe('config folder', () => {
+  it('leaves an unused pasted keymap out of design.json', () => {
+    const doc = fx.design({build:fx.build({keymap:'default', ownKeymap:'/ { secret }'})})
+
+    assert.equal(JSON.parse(files(doc)['design.json']).build.ownKeymap, '')
+  })
+
   it('contains the expected files for the stock keymap', () => {
     assert.deepEqual(Object.keys(files(fx.design())).sort(), [
       '.github/workflows/build.yml', 'README.md', 'build.yaml', 'config/corne.conf',

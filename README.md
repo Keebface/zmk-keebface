@@ -155,8 +155,10 @@ relay to the peripheral half builds but has not run on a keyboard yet.
   owner/name, revision and path. West checks it out at build time.
 - **My own keymap: paste or upload**: paste the text of your `.keymap` file,
   pick the file, or drop it on the text field. The export writes it unchanged
-  as `config/<shield>.keymap`. The text is saved in the design (in the
-  browser and in `design.json`), up to 64 KiB; binary files are refused. The
+  as `config/<shield>.keymap`. The text is saved in the browser, and in a
+  saved or exported `design.json` only while this keymap option is chosen, so
+  that a keymap you are not using does not travel with a shared design. It can
+  be up to 64 KiB; binary files are refused. The
   dialog warns, without blocking the download, when the text has no
   `compatible = "zmk,keymap"` node, or when it includes files other than
   ZMK's own headers (`<behaviors.dtsi>`, `<dt-bindings/...>`,

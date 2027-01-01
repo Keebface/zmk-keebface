@@ -1,4 +1,4 @@
-import {clamp,displayName,presets,editorModel,IMAGE,plainName,validRepo,validRevision,validKeymapPath,keymapLimit,keymapProblem} from './model.js'
+import {clamp,displayName,presets,editorModel,IMAGE,plainName,validRepo,validRevision,validKeymapPath,keymapLimit,keymapProblem,shareable} from './model.js'
 import {paint,prepare} from './render.js'
 import {icon} from './icons.js'
 import {exporter,keymaps,miryokuOptions} from './export.js'
@@ -646,7 +646,7 @@ function download(data,type,suffix) {
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),1000)
 }
-$('save').onclick=()=>download(JSON.stringify(doc,null,2),'application/json','.json')
+$('save').onclick=()=>download(JSON.stringify(shareable(doc),null,2),'application/json','.json')
 $('modal').onclose=()=>$('modal').classList.remove('wide')
 
 // Keyboard and controller selects, shared by the Keyboard and Export dialogs.

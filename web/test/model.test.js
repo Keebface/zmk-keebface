@@ -1,11 +1,31 @@
 import {describe, it} from 'node:test'
 import assert from 'node:assert/strict'
-import {clamp, displayName, editorModel, IMAGE, keymapLimit, keymapProblem, plainName, validKeymapPath, validRepo, validRevision} from '../model.js'
+import {clamp, displayName, editorModel, IMAGE, keymapLimit, keymapProblem, plainName, shareable, validKeymapPath, validRepo, validRevision} from '../model.js'
 import {bitsLength, emptyBits, resize, validBits} from '../image.js'
 import * as fx from './fixtures.js'
 
 const model = () => editorModel(fx.widgets(), fx.effects(), fx.hardware())
 const invalid = doc => assert.throws(() => model().validate(doc), /Invalid or incompatible/)
+
+describe('shareable', () => {
+  const withKeymap = keymap => fx.design({build:fx.build({keymap, ownKeymap:'/ { secret }'})})
+
+  it('keeps a pasted keymap that is the keymap in use', () => {
+    const doc = withKeymap('own')
+
+    assert.equal(shareable(doc), doc)
+  })
+
+  it('leaves a pasted keymap out while another keymap is chosen', () => {
+    const doc = withKeymap('default')
+
+    const shared = shareable(doc)
+
+    assert.equal(shared.build.ownKeymap, '')
+    assert.deepEqual({...shared, build:{...shared.build, ownKeymap:doc.build.ownKeymap}}, doc)
+    assert.equal(doc.build.ownKeymap, '/ { secret }')
+  })
+})
 
 describe('clamp', () => {
   it('rounds a value inside the range', () => {

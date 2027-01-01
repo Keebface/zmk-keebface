@@ -1,5 +1,5 @@
 // Turns a design into ZMK configuration: .conf lines per half and a complete zmk-config folder.
-import {displayName} from './model.js'
+import {displayName, shareable} from './model.js'
 
 const alphas = ['AZERTY','BEAKL15','Colemak','ColemakDHK','Dvorak','Halmak','QWERTY','QWERTZ','Workman']
 export const miryokuOptions = {
@@ -275,7 +275,7 @@ ${build.live ? liveReadme(doc) : ''}${warnings(doc).length ? '\n## Check before 
       'config/west.yml': westYml(doc.build),
       '.github/workflows/build.yml': workflow(),
       'README.md': readme(doc),
-      'design.json': JSON.stringify(doc,null,2) + '\n',
+      'design.json': JSON.stringify(shareable(doc),null,2) + '\n',
     }
   }
 
