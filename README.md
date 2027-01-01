@@ -661,4 +661,4 @@ Frame-based (precomputed bitmap) playback is planned.
 Keebface is free and open source, and stays that way. If you enjoy it and
 want to say thanks, you can leave a tip on Ko-fi.
 
-[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/B4E22DLEHJ)
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/keebface)

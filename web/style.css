@@ -273,6 +273,9 @@ footer>span{align-self:stretch;display:flex;align-items:center;padding:0 14px;bo
 footer>span:first-child{padding-left:0;border-left:0}
 footer>.spacer{border-left:0;padding:0}
 footer>span:empty:not(.spacer){display:none}
+footer>a.support{align-self:center;flex-shrink:0;margin:0 14px;padding:2px 10px;border:1px solid var(--highlight);border-radius:1px;color:var(--highlight);
+ font:700 11px var(--title);text-transform:uppercase;letter-spacing:.06em;text-decoration:none;white-space:nowrap;transition:background-color .12s,color .12s}
+footer>a.support:hover,footer>a.support:focus-visible{background:var(--highlight);color:var(--bg)}
 .status{color:var(--ok)}
 .status:before{content:"";display:inline-block;width:6px;height:6px;background:currentColor;margin-right:8px}
 #size{color:var(--dim);padding-right:0}
