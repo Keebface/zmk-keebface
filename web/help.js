@@ -7,8 +7,8 @@
 
 /** Facts that are not settled yet: change them here and every text follows. */
 export const facts = {
-  // Placeholder until the first local build has been timed.
-  localFirstBuild:'about 15 minutes',
+  // Measured once: a Corne with nice!view, about 9 minutes on an Apple M3 with the container already present.
+  localFirstBuild:'about 10 minutes',
   localScript:'build-local.sh',
   // Switch off when the ready-made firmware does not carry ZMK Studio support.
   zmkStudio:true,
@@ -43,10 +43,10 @@ export function routes(f = facts) {
       keymap:'Kept: your Miryoku configuration stays as it is.',
       actions:[{id:'fork', label:'Add to my fork'}]},
     {id:'local', name:'Build on my computer',
-      what:'The same folder as Build on GitHub, with a script, `'+f.localScript+'`, that builds it in Docker on your computer.',
+      what:'The same folder as Build on GitHub, with a script, `'+f.localScript+'`, that builds it on your computer.',
       who:'People who want to build without GitHub.',
-      needs:'Docker and a few GB of free disk space.',
-      time:'The first build downloads ZMK and takes '+f.localFirstBuild+'. Later builds are faster.',
+      needs:'Docker, or a ZMK build environment you already have, and up to 6 GB of free disk space.',
+      time:'The first build downloads ZMK and takes '+f.localFirstBuild+'. Later builds take seconds to a few minutes.',
       keymap:'Kept: the same choice as Build on GitHub.',
       actions:[{id:'local', label:'Get the folder'}]},
   ]

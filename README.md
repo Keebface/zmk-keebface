@@ -42,7 +42,7 @@ for, what you need, how long it takes and what happens to your keymap:
    zmk-config**. Keeps your keymap.
 3. **Add to my Miryoku fork**: the files and lines to add to your fork of
    `miryoku_zmk`. Keeps your Miryoku configuration.
-4. **Build on my computer**: the New repository folder, built in Docker by
+4. **Build on my computer**: the New repository folder, built on your computer by
    its `build-local.sh`, without GitHub.
 
 The **Help** button at the top right explains the header buttons, the words
@@ -62,8 +62,8 @@ when something goes wrong. The texts are in [`web/help.js`](web/help.js).
    Bluetooth profile and connection, modifiers). They drive the browser
    preview only.
 4. Save design downloads the design as JSON. Open loads it again.
-5. Get firmware opens the flash wizard (see below). Its **Export a
-   zmk-config** button opens the export, which has three modes. **New repository** shows the generated
+5. Get firmware opens a chooser with the ways to get firmware (see above).
+   The build routes open the export, which has three modes. **New repository** shows the generated
    files: choose keyboard, controller and keymap, then download
    `zmk-config.zip`. **Add to my zmk-config** is for a zmk-config you already
    build from, with your own keymap: it lists what to add, each with a Copy

@@ -8,7 +8,7 @@ import {typingMeter,counts,modifierBits} from './typing.js'
 import {resize} from './image.js'
 import {halfModel,halfSvg,keyForCode} from './keyboard.js'
 import {drawBits,uploadDialog,drawDialog} from './paint.js'
-import {capacity,connectedHalves,decodeDesign,encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
+import {capacity,connectError,connectedHalves,decodeDesign,encodeDesign,link,mismatch,pusher,serialTransport,usbFilter} from './live.js'
 import {bootloaderInfo,fetchFirmware,fileName,loadManifest,match,prebuiltKeymaps} from './flash.js'
 import {facts,helpSections,renderHelp,renderRoutes,routes} from './help.js'
 
@@ -983,7 +983,7 @@ function flashHardware() {
       'Built from ZMK '+manifest.zmk.slice(0,7)+' and this module at '+manifest.module.slice(0,7)+', with live mode on.'],'note')
     // Only files built with ZMK Studio support say so; the manifest marks them.
     if (variant.studio) $('flash-match').insertAdjacentHTML('beforeend',
-      '<p class="note">Change keys afterwards in ZMK Studio, without a build. <button type="button" class="ask" data-help="glossary-zmk-studio">What is ZMK Studio?</button></p>')
+      '<p class="note">Change keys afterwards in ZMK Studio, without a build. It is not locked: anyone who can reach the keyboard over USB, or over Bluetooth once paired, can change its keys. <button type="button" class="ask" data-help="glossary-zmk-studio">What is ZMK Studio?</button></p>')
   }
   async function next() {
     if (!found) return chooseRoute()
@@ -1264,8 +1264,7 @@ async function connect(adopt=true) {
       peerPush:hello.peer ? pusher(connection.peer.set,lost) : null}
   } catch (error) {
     if (transport) transport.close(); else port.close().catch(()=>{})
-    return toast(error.message==='The keyboard did not answer'
-      ? 'The keyboard did not answer. Its firmware needs live mode (CONFIG_ZMK_PANIM_LIVE).' : error.message)
+    return toast(connectError(error))
   }
   $('connect').setAttribute('aria-pressed',true)
   $('connect').querySelector('span').textContent='Disconnect'
