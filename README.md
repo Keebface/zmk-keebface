@@ -371,6 +371,10 @@ The module provides the whole status screen, showing only the animation:
 ```ini
 CONFIG_ZMK_DISPLAY=y
 CONFIG_ZMK_DISPLAY_STATUS_SCREEN_CUSTOM=y
+# Draw on a thread of its own, below ZMK's Bluetooth and split threads (5), so a
+# heavy frame never delays a keystroke
+CONFIG_ZMK_DISPLAY_WORK_QUEUE_DEDICATED=y
+CONFIG_ZMK_DISPLAY_DEDICATED_THREAD_PRIORITY=7
 CONFIG_ZMK_PANIM=y
 CONFIG_ZMK_PANIM_EFFECT_MATRIX=y
 ```
