@@ -14,6 +14,7 @@
  */
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 #ifdef PANIM_WEB
@@ -64,6 +65,12 @@ void panim_clear_px(struct panim_fb *fb, int x, int y);
 void panim_line(struct panim_fb *fb, int x0, int y0, int x1, int y1);
 int8_t panim_sin(uint8_t angle); /* 256-step sine, amplitude 127 */
 uint32_t panim_rand(void);       /* xorshift32 */
+
+/* Fills a portrait rectangle of a landscape buffer whose rows are `rows_h` bytes long, the way
+ * panim.c maps pixels, with one memset per row. */
+void panim_fill_area(uint8_t *buf, int rows_h, int left, int top, int w, int h, uint8_t color);
+/* A cheap fingerprint of a buffer, to tell whether the picture changed. */
+uint32_t panim_hash(const uint8_t *buf, size_t len);
 
 /* Effect contract (implemented by the selected effect) */
 void panim_effect_init(void);

@@ -10,6 +10,11 @@
 #include "layout.h"
 #endif
 
+#include <zmk/activity.h>
+#include <zmk/display.h>
+#include <zmk/event_manager.h>
+#include <zmk/events/activity_state_changed.h>
+
 #ifdef CONFIG_ZMK_PANIM_LIVE
 /* Live mode: the rectangle, the effect and its options come from a design that can change
  * while running. */
@@ -89,6 +94,21 @@ static struct panim_fb fb = {.buf = cbuf};
 static lv_obj_t *canvas;
 static lv_timer_t *timer;
 static uint32_t frame_no;
+/* The canvas as last handed to LVGL: a tick that leaves it unchanged sends nothing to the
+ * display. */
+static uint32_t shown_hash;
+
+#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
+/* While ZMK reports the keyboard idle the animation stands still. The timer keeps running
+ * slowly so the widgets stay true (battery and connection change without a key press) and a
+ * design pushed in live mode still appears. Display work queue only. */
+#define PAUSED_MS 1000
+static bool paused;
+#define PERIOD (paused ? MAX(PAUSED_MS, FRAME_MS) : FRAME_MS)
+#else
+#define paused false
+#define PERIOD FRAME_MS
+#endif
 
 static void put_pixel(struct panim_fb *f, int x, int y, panim_pixel_t color) {
     if (x < 0 || x >= PANIM_W || y < 0 || y >= PANIM_H) {
@@ -138,7 +158,7 @@ static void show_design(void) {
     panim_layout_apply(design.widgets);
     frame_no = 0;
     if (!HIDE) effect_init();
-    if (timer) lv_timer_set_period(timer, FRAME_MS);
+    if (timer) lv_timer_set_period(timer, PERIOD);
 }
 #endif
 
@@ -146,33 +166,54 @@ static void panim_tick(lv_timer_t *t) {
 #ifdef CONFIG_ZMK_PANIM_LIVE
     if (panim_live_take(&design)) show_design();
 #endif
-    if (STILL && frame_no) {
+    /* A still image, or a paused animation, is drawn once; after that only the widgets, which
+     * repaint their whole box, are drawn over it. */
+    if ((STILL || paused) && frame_no) {
 #ifdef CONFIG_ZMK_PANIM_LAYOUT
         panim_layout_draw(cbuf, SCREEN_FG, SCREEN_BG, k_uptime_get_32());
-        lv_obj_invalidate(canvas);
 #endif
-        return;
-    }
-    for (int i = 0; i < WIDTH * HEIGHT; i++) {
-        cbuf[i] = SCREEN_BG;
-    }
-    if (!HIDE) {
-#ifdef CONFIG_ZMK_PANIM_LAYOUT
-        if (INVERT) {
-            for (int x = 0; x < PANIM_W; x++) {
-                for (int y = 0; y < PANIM_H; y++) {
-                    panim_clear_px(&fb, x, y);
-                }
-            }
+    } else {
+        for (int i = 0; i < WIDTH * HEIGHT; i++) {
+            cbuf[i] = SCREEN_BG;
         }
-#endif
-        effect_render(&fb, frame_no++);
-    }
+        if (!HIDE) {
 #ifdef CONFIG_ZMK_PANIM_LAYOUT
-    panim_layout_draw(cbuf, SCREEN_FG, SCREEN_BG, k_uptime_get_32());
+            if (INVERT) panim_fill_area(cbuf, HEIGHT, LEFT, TOP, PANIM_W, PANIM_H, PANIM_BG);
 #endif
-    lv_obj_invalidate(canvas);
+            effect_render(&fb, frame_no++);
+        }
+#ifdef CONFIG_ZMK_PANIM_LAYOUT
+        panim_layout_draw(cbuf, SCREEN_FG, SCREEN_BG, k_uptime_get_32());
+#endif
+    }
+    uint32_t hash = panim_hash(cbuf, sizeof(cbuf));
+    if (hash != shown_hash) {
+        shown_hash = hash;
+        lv_obj_invalidate(canvas);
+    }
 }
+
+/* Reads the state when it runs, not when it was queued: a second event while this work is
+ * still pending does not queue it again. */
+static void apply_activity(struct k_work *work) {
+    bool active = zmk_activity_get_state() == ZMK_ACTIVITY_ACTIVE;
+    /* A display blanked while idle (CONFIG_ZMK_DISPLAY_BLANK_ON_IDLE) may not keep its
+     * picture, and an unchanged canvas is not sent again: send it once on wake. */
+    if (active && canvas) lv_obj_invalidate(canvas);
+#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
+    paused = !active;
+    if (timer) lv_timer_set_period(timer, PERIOD);
+#endif
+}
+static K_WORK_DEFINE(activity_work, apply_activity);
+
+/* LVGL belongs to the display work queue; the event arrives on another thread. */
+static int on_activity(const zmk_event_t *eh) {
+    k_work_submit_to_queue(zmk_display_work_q(), &activity_work);
+    return ZMK_EV_EVENT_BUBBLE;
+}
+ZMK_LISTENER(panim_activity, on_activity);
+ZMK_SUBSCRIPTION(panim_activity, zmk_activity_state_changed);
 
 lv_obj_t *panim_create(lv_obj_t *parent) {
     canvas = lv_canvas_create(parent);
@@ -185,6 +226,9 @@ lv_obj_t *panim_create(lv_obj_t *parent) {
 #endif
 
     panim_seed(k_uptime_get_32());
+#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
+    paused = zmk_activity_get_state() != ZMK_ACTIVITY_ACTIVE;
+#endif
 #ifdef CONFIG_ZMK_PANIM_LIVE
     /* A design stored in flash is already waiting; otherwise start with the built-in one. */
     if (!panim_live_take(&design)) panim_default_design(&design);
@@ -196,7 +240,7 @@ lv_obj_t *panim_create(lv_obj_t *parent) {
     panim_tick(NULL);
     /* Without widgets a still image needs no further frames. */
     if (!STILL || IS_ENABLED(CONFIG_ZMK_PANIM_LAYOUT)) {
-        timer = lv_timer_create(panim_tick, FRAME_MS, NULL);
+        timer = lv_timer_create(panim_tick, PERIOD, NULL);
     }
     return canvas;
 }

@@ -476,7 +476,13 @@ CONFIG_ZMK_PANIM_X=24          # canvas position, landscape screen coords
 CONFIG_ZMK_PANIM_Y=1
 CONFIG_ZMK_PANIM_FRAME_MS=125  # larger = less CPU and display traffic
 CONFIG_ZMK_PANIM_INVERT=n
+CONFIG_ZMK_PANIM_PAUSE_ON_IDLE=y  # n keeps the animation running while idle
 ```
+
+The animation pauses while the keyboard is idle (after ZMK's idle timeout, 30
+seconds without a key press by default) and continues on the next key press;
+widgets, and designs pushed in live mode, still update about once a second.
+The display is only redrawn when the picture changed.
 
 The canvas uses one `lv_color_t` per pixel. With 1-byte colors this takes
 2,400 bytes at the defaults, 2,760 bytes at 30 × 92 and 8,160 bytes at
