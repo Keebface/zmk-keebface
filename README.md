@@ -481,7 +481,9 @@ CONFIG_ZMK_PANIM_PAUSE_ON_IDLE=y  # n keeps the animation running while idle
 
 The animation pauses while the keyboard is idle (after ZMK's idle timeout, 30
 seconds without a key press by default) and continues on the next key press;
-widgets, and designs pushed in live mode, still update about once a second.
+widgets still update about once a second. A design pushed in live mode
+appears within a second and keeps the animation running for a minute, so the
+keyboard keeps moving while you edit in Keebface Studio without typing.
 The display is only redrawn when the picture changed.
 
 The canvas uses one `lv_color_t` per pixel. With 1-byte colors this takes

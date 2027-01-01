@@ -103,7 +103,12 @@ static uint32_t shown_hash;
  * slowly so the widgets stay true (battery and connection change without a key press) and a
  * design pushed in live mode still appears. Display work queue only. */
 #define PAUSED_MS 1000
-static bool paused;
+static bool idle;
+/* Someone editing in Keebface Studio watches the keyboard without typing on it: a design that
+ * arrives keeps the animation moving for a while. */
+#define LIVE_AWAKE_MS 60000
+static uint32_t awake_until;
+#define paused (idle && (int32_t)(k_uptime_get_32() - awake_until) >= 0)
 #define PERIOD (paused ? MAX(PAUSED_MS, FRAME_MS) : FRAME_MS)
 #else
 #define paused false
@@ -164,7 +169,12 @@ static void show_design(void) {
 
 static void panim_tick(lv_timer_t *t) {
 #ifdef CONFIG_ZMK_PANIM_LIVE
-    if (panim_live_take(&design)) show_design();
+    if (panim_live_take(&design)) {
+#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
+        awake_until = k_uptime_get_32() + LIVE_AWAKE_MS;
+#endif
+        show_design();
+    }
 #endif
     /* A still image, or a paused animation, is drawn once; after that only the widgets, which
      * repaint their whole box, are drawn over it. */
@@ -191,6 +201,10 @@ static void panim_tick(lv_timer_t *t) {
         shown_hash = hash;
         lv_obj_invalidate(canvas);
     }
+#ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
+    /* The pause also starts when the time after a live design runs out. */
+    if (t) lv_timer_set_period(t, PERIOD);
+#endif
 }
 
 /* Reads the state when it runs, not when it was queued: a second event while this work is
@@ -201,7 +215,7 @@ static void apply_activity(struct k_work *work) {
      * picture, and an unchanged canvas is not sent again: send it once on wake. */
     if (active && canvas) lv_obj_invalidate(canvas);
 #ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
-    paused = !active;
+    idle = !active;
     if (timer) lv_timer_set_period(timer, PERIOD);
 #endif
 }
@@ -227,7 +241,7 @@ lv_obj_t *panim_create(lv_obj_t *parent) {
 
     panim_seed(k_uptime_get_32());
 #ifdef CONFIG_ZMK_PANIM_PAUSE_ON_IDLE
-    paused = zmk_activity_get_state() != ZMK_ACTIVITY_ACTIVE;
+    idle = zmk_activity_get_state() != ZMK_ACTIVITY_ACTIVE;
 #endif
 #ifdef CONFIG_ZMK_PANIM_LIVE
     /* A design stored in flash is already waiting; otherwise start with the built-in one. */
