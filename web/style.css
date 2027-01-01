@@ -34,7 +34,7 @@ aside,dialog,.frame:after,.heading .thumb,.sheet{
   linear-gradient(var(--mk) 0 0) right var(--mo) bottom var(--mo)/var(--ml) 1px no-repeat,
   linear-gradient(var(--mk) 0 0) right var(--mo) bottom var(--mo)/1px var(--ml) no-repeat}
 *{box-sizing:border-box}
-body{margin:0;height:100dvh;display:grid;grid-template-rows:66px 1fr 32px;grid-template-columns:minmax(0,1fr);overflow:hidden}
+body{margin:0;height:100dvh;display:grid;grid-template-rows:auto 1fr 32px;grid-template-columns:minmax(0,1fr);overflow:hidden}
 svg{display:block;flex-shrink:0}
 [hidden]{display:none!important}
 
@@ -71,7 +71,7 @@ input[type=checkbox]{width:16px;height:16px;accent-color:var(--accent);cursor:po
 header,footer,.tools,.sim,.row,.brand,.project,.search,.device-title,.tabs,.line{display:flex;align-items:center;gap:10px}
 header,footer{background:var(--panel);padding:0 22px}
 /* Double rule under the header, like the border of a title block. */
-header{position:relative;z-index:3;border-bottom:1px solid var(--line);box-shadow:0 2px 0 var(--bg),0 3px 0 var(--surface0)}
+header{position:relative;z-index:3;min-height:66px;border-bottom:1px solid var(--line);box-shadow:0 2px 0 var(--bg),0 3px 0 var(--surface0)}
 .brand,h2,h3{font:700 19px var(--title);text-transform:uppercase;letter-spacing:.06em;margin:0}
 .brand{font-size:21px;letter-spacing:.05em;white-space:nowrap;gap:12px;color:var(--text);align-self:stretch;padding-right:22px;border-right:1px solid var(--surface0)}
 .brand b{color:var(--accent)}
@@ -79,6 +79,8 @@ header{position:relative;z-index:3;border-bottom:1px solid var(--line);box-shado
 .project{position:relative;align-self:stretch;margin-left:-10px;padding:12px 14px 0 18px;gap:5px;color:var(--dim);border-right:1px solid var(--surface0)}
 .project:before{content:"Drawing title";position:absolute;top:7px;left:18px;font:9px var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--overlay)}
 .project input{background:none;border-color:transparent;padding:4px 4px 4px 0;color:var(--text);width:13ch;max-width:23vw;text-overflow:ellipsis}
+/* The buttons keep their width: when they do not fit beside the title they move to a row of their own. */
+header{flex-wrap:wrap;row-gap:8px}.actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:inherit;margin-left:auto;padding:8px 0}header button,.brand{flex-shrink:0;white-space:nowrap}
 .project input:hover{border-bottom-color:var(--line)}
 #saved,footer,.sim span,.mini{font:11px var(--mono);color:var(--dim)}
 #saved{margin-left:2px;padding-top:12px}
@@ -322,12 +324,13 @@ form label .warn{font:12px "IBM Plex Sans",sans-serif;letter-spacing:0}
  .screen:after,.screen[data-h]:after{content:none}
 }
 @media(max-width:840px){
- body{overflow:auto;display:block}header{height:60px;padding:0 10px}.brand{font-size:14px;gap:6px;padding-right:8px}#saved,.project span{display:none}.project{padding:0 4px;margin:0;border:none}
+ body{overflow:auto;display:block}header{min-height:60px;padding:0 10px}.brand{font-size:14px;gap:6px;padding-right:8px}#saved,.project span{display:none}.project{padding:0 4px;margin:0;border:none}
  main{grid-template-columns:1fr 1fr;grid-template-rows:min(72dvh,740px) 540px}.workspace{grid-column:1/-1;grid-row:1}footer{height:32px;padding:0 10px}
  header button{font-size:13px;padding:7px 9px}header button.primary{font-size:12px}
  .export-grid{grid-template-columns:1fr}
 }
 @media(max-width:530px){
+ .actions{flex-basis:100%}.actions button{flex:1 0 auto}
  main{grid-template-columns:46% 54%}#catalog{grid-template-columns:1fr}.brand{font-size:0;border:none}.project input{font-size:12px}.tabs{gap:2px}.tabs button{padding:3px;font-size:11px}aside{padding:12px 8px}.fields{gap:4px}.fields label{padding-left:6px}.fields input{padding:8px;margin-left:6px}.heading .thumb{display:none}.heading b{font-size:14px}#signals,footer #size{display:none}header button{padding:7px;font-size:12px}header button.primary{font-size:11px}.device-title{flex-wrap:wrap;justify-content:center;gap:4px}.device-title small{font-size:9px}.preset{font-size:9px}.frame{padding:9px}.device{gap:16px}#pair{gap:12px;padding:10px}.tools{gap:0}
  .screen:before{bottom:calc(100% + 13px)}#pair:after{display:none}
 }
